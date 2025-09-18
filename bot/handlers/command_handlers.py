@@ -48,16 +48,16 @@ async def send_access_denied(update: Update) -> None:
     """Send access denied message to non-admin users."""
     user = update.effective_user
     await update.message.reply_text(f"""
-🔒 **Access Restricted**
+🔒 Access Restricted
 
 Hi {user.first_name}! This bot is for administrators only in private chats.
 
-**🎮 For Players:**
+🎮 For Players:
 • Join group chats where quests are running
 • Form teams and solve challenges together
 • Use team commands: hint, progress, leaderboard
 
-**Contact administrators for quest access.**
+Contact administrators for quest access.
 """)
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -78,13 +78,13 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             welcome_message = f"""
 🏰 Welcome to VilniusQuests, {user.first_name}!
 
-🎯 **Admin Access Confirmed**
+🎯 Admin Access Confirmed
 • Create immersive quest events
 • Manage teams and scoring
 • Track progress in real-time
 • Moderate sessions
 
-📝 **Quick Start:**
+📝 Quick Start:
 1. Use /create_event to create your first quest
 2. Add stages with tasks and challenges  
 3. Publish your quest to get a Quest ID
@@ -156,20 +156,20 @@ async def send_stage_to_all_members(bot, session, stage_data):
     try:
         # Send stage to the group chat where all members can see it
         stage_message = f"""
-🎯 **Stage {stage_data['order_index']}: {stage_data['title']}**
+🎯 Stage {stage_data['order_index']}: {stage_data['title']}
 
-📝 **Challenge:**
+📝 Challenge:
 {stage_data['narrative']}
 
-**🎮 Task Type:** {stage_data['task_type'].title()}
-**🏆 Points:** {stage_data.get('points', 10)}
+🎮 Task Type: {stage_data['task_type'].title()}
+🏆 Points: {stage_data.get('points', 10)}
 
-💡 **How to Answer:**
+💡 How to Answer:
 • Reply directly to this message with your answer
 • For photos: Send photo as reply
 • For locations: Share your location as reply
 
-⏰ **Time Limit:** {stage_data.get('time_limit', 'No limit')}
+⏰ Time Limit: {stage_data.get('time_limit', 'No limit')}
 """
         
         # Check for and send stage image first if it exists
@@ -219,19 +219,19 @@ async def handle_group_start(update: Update, context: ContextTypes.DEFAULT_TYPE,
     # Check if quest ID provided
     if not args:
         await update.message.reply_text("""
-🎮 **Start a Quest Session**
+🎮 Start a Quest Session
 
-**Usage:** `/start #quest_id`
+Usage: `/start #quest_id`
 
-**Example:** `/start #123`
+Example: `/start #123`
 
-**📋 Steps:**
+📋 Steps:
 1. Get Quest ID from published quest
 2. Add me to your group as admin
 3. Use `/start #quest_id` in the group
 4. Quest starts automatically!
 
-**💡 Need Quest ID?** Ask the quest creator for the published quest number.
+💡 Need Quest ID? Ask the quest creator for the published quest number.
 """)
         return
     
