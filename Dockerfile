@@ -19,8 +19,13 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application code
 COPY . .
 
+# Create directories for image uploads and temporary files
+RUN mkdir -p /app/uploads/stage_images /app/temp/imports /app/logs
+
 # Create non-root user for security
-RUN useradd --create-home --shell /bin/bash app && chown -R app:app /app
+RUN useradd --create-home --shell /bin/bash app && \
+    chown -R app:app /app && \
+    chmod -R 755 /app/uploads /app/temp /app/logs
 USER app
 
 # Expose port (not needed for Telegram bot, but good practice)

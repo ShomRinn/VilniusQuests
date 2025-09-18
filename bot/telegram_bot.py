@@ -71,6 +71,7 @@ class VilniusQuestsBot:
         self.application.add_handler(CommandHandler("create_session", create_session_command))
         self.application.add_handler(CommandHandler("session_start", session_start_command))
         self.application.add_handler(CommandHandler("session_status", session_status_command))
+        self.application.add_handler(CommandHandler("join", join_team_command))
         
         # Phase 4: Admin commands
         self.application.add_handler(CommandHandler("admin", admin_command))
@@ -87,8 +88,21 @@ class VilniusQuestsBot:
         self.application.add_handler(CommandHandler("leaderboard", leaderboard_command))
         self.application.add_handler(CommandHandler("export", export_command))
         
+        # Quest Import/Export commands
+        from handlers.import_export_commands import export_quest_command, import_quest_command
+        self.application.add_handler(CommandHandler("export_quest", export_quest_command))
+        self.application.add_handler(CommandHandler("import_quest", import_quest_command))
+        
         # Callback query handlers for inline keyboards
         self.application.add_handler(CallbackQueryHandler(button_callback))
+        
+        # Photo handlers for image uploads
+        from handlers.message_handlers import handle_photo_message
+        self.application.add_handler(MessageHandler(filters.PHOTO, handle_photo_message))
+        
+        # Document handlers for quest import
+        from handlers.message_handlers import handle_document_message
+        self.application.add_handler(MessageHandler(filters.Document.ALL, handle_document_message))
         
         # Message handlers for text input
         self.application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message))

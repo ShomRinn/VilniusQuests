@@ -64,14 +64,16 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     """Handle the /start command."""
     user = update.effective_user
     chat = update.effective_chat
+    args = context.args
     
-    # DEBUG: Show user info in the response
-    debug_info = f"🔍 DEBUG: user_id={user.id}, chat_type={chat.type}, first_name={user.first_name}"
+    # Handle group chats - automatic session creation from quest ID
+    if chat.type in ['group', 'supergroup']:
+        return await handle_group_start(update, context, args)
     
-    # Check if this is a private chat and user is not admin
+    # Handle private chats - admin interface
     if chat.type == 'private':
-        # TEMPORARY: Grant access to user 1956170809 directly in start command
-        if user.id == 1956170809:
+        # Check admin access
+        if await check_admin_access(update):
             # Admin access granted - show admin interface
             welcome_message = f"""
 🏰 Welcome to VilniusQuests, {user.first_name}!
@@ -85,66 +87,284 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 📝 **Quick Start:**
 1. Use /create_event to create your first quest
 2. Add stages with tasks and challenges  
-3. Create a session and invite your group
-4. Start the adventure!
+3. Publish your quest to get a Quest ID
+4. Add bot to group, make admin, use `/start #quest_id`
 
 Type /help for all available commands.
-
-{debug_info}
 """
             
             keyboard = [
                 [InlineKeyboardButton("🎯 Create New Event", callback_data='create_event')],
                 [InlineKeyboardButton("📋 My Events", callback_data='list_events')],
+                [InlineKeyboardButton("📥 Import Quest", callback_data='import_quest_start')],
                 [InlineKeyboardButton("❓ Help", callback_data='help')]
             ]
             reply_markup = InlineKeyboardMarkup(keyboard)
             
             await update.message.reply_text(welcome_message, reply_markup=reply_markup)
             return
+        else:
+            # For non-admin users, show access denied
+            await send_access_denied(update)
+            return
+
+async def auto_register_group_members(bot, chat_id: int, session_id: int) -> int:
+    """Auto-register all group members (excluding admins and bots) for the quest session."""
+    from database.db_manager import DatabaseManager
+    db_manager = DatabaseManager()
+    
+    try:
+        # Get group administrators first
+        admins = await bot.get_chat_administrators(chat_id)
+        admin_ids = {admin.user.id for admin in admins}
         
-        # For other users, show access denied
-        await update.message.reply_text(f"""
-🔒 **Access Restricted**
+        # Get all group members (this works for groups up to 200 members)
+        try:
+            members = []
+            async for member in bot.get_chat_members(chat_id):
+                # Skip admins, bots, and restricted users
+                if (member.user.id not in admin_ids and 
+                    not member.user.is_bot and 
+                    member.status not in ['restricted', 'left', 'kicked'] and
+                    member.status not in ['administrator', 'creator']):
+                    members.append(member.user.id)
+            
+            # Create a single team representing the entire group
+            team = db_manager.create_team(session_id, chat_id, "Group Players")
+            
+            # Register all members at once
+            db_manager.update_team_members(team.id, members)
+            
+            logger.info(f"Auto-registered {len(members)} group members for session {session_id}")
+            return len(members)
+            
+        except Exception as e:
+            # Fallback: create team without pre-registering members
+            # Members will be added as they interact
+            team = db_manager.create_team(session_id, chat_id, "Group Players")
+            db_manager.update_team_members(team.id, [])
+            
+            logger.info(f"Created group team for session {session_id} (members will register on interaction)")
+            return 0  # Will grow as members interact
+        
+    except Exception as e:
+        logger.error(f"Error auto-registering group members: {e}")
+        raise
 
-Hi {user.first_name}! This bot is for administrators only in private chats.
+async def send_stage_to_all_members(bot, session, stage_data):
+    """Send stage to all registered group members via the group chat."""
+    try:
+        # Send stage to the group chat where all members can see it
+        stage_message = f"""
+🎯 **Stage {stage_data['order_index']}: {stage_data['title']}**
 
-**🎮 For Players:**
-• Join group chats where quests are running
-• Form teams and solve challenges together
+📝 **Challenge:**
+{stage_data['narrative']}
 
-{debug_info}
+**🎮 Task Type:** {stage_data['task_type'].title()}
+**🏆 Points:** {stage_data.get('points', 10)}
+
+💡 **How to Answer:**
+• Reply directly to this message with your answer
+• For photos: Send photo as reply
+• For locations: Share your location as reply
+
+⏰ **Time Limit:** {stage_data.get('time_limit', 'No limit')}
+"""
+        
+        # Check for and send stage image first if it exists
+        stage_materials = stage_data.get('materials', {})
+        if stage_materials and 'images' in stage_materials and stage_materials['images']:
+            # Send the first image
+            image_info = stage_materials['images'][0]
+            await bot.send_photo(
+                chat_id=session.tg_chat_id,
+                photo=image_info['file_id'],
+                caption=stage_message,
+                parse_mode='Markdown'
+            )
+        else:
+            # Send text message only
+            await bot.send_message(
+                chat_id=session.tg_chat_id,
+                text=stage_message,
+                parse_mode='Markdown'
+            )
+            
+        logger.info(f"Sent stage {stage_data['order_index']} to group {session.tg_chat_id}")
+        
+    except Exception as e:
+        logger.error(f"Error sending stage to group: {e}")
+        raise
+
+async def handle_group_start(update: Update, context: ContextTypes.DEFAULT_TYPE, args: list) -> None:
+    """Handle /start command in group chats for automatic session creation."""
+    user = update.effective_user
+    chat = update.effective_chat
+    
+    try:
+        # Check if user is admin in this group
+        chat_member = await context.bot.get_chat_member(chat.id, user.id)
+        if chat_member.status not in ['administrator', 'creator']:
+            await update.message.reply_text(
+                "❌ Only group administrators can start quest sessions."
+            )
+            return
+    except Exception:
+        await update.message.reply_text(
+            "❌ I need admin permissions to check your status. Please make me an admin in this group."
+        )
+        return
+    
+    # Check if quest ID provided
+    if not args:
+        await update.message.reply_text("""
+🎮 **Start a Quest Session**
+
+**Usage:** `/start #quest_id`
+
+**Example:** `/start #123`
+
+**📋 Steps:**
+1. Get Quest ID from published quest
+2. Add me to your group as admin
+3. Use `/start #quest_id` in the group
+4. Quest starts automatically!
+
+**💡 Need Quest ID?** Ask the quest creator for the published quest number.
 """)
         return
     
-    welcome_message = f"""
-🏰 Welcome to VilniusQuests, {user.first_name}!
+    # Parse quest ID (support both #123 and 123 formats)
+    quest_arg = args[0]
+    if quest_arg.startswith('#'):
+        quest_arg = quest_arg[1:]
+    
+    try:
+        quest_id = int(quest_arg)
+    except ValueError:
+        await update.message.reply_text("""
+❌ **Invalid Quest ID**
 
-I'm your guide for creating and managing interactive quests in Vilnius! 
+Please use a valid quest number:
+• `/start #123`
+• `/start 123`
 
-🎯 **Admin Access Confirmed**
-• Create immersive quest events
-• Manage teams and scoring
-• Track progress in real-time
-• Moderate sessions
+**💡 Need Quest ID?** Ask the quest creator for the published quest number.
+""")
+        return
+    
+    # Check for existing session in this group
+    from database.db_manager import DatabaseManager
+    db_manager = DatabaseManager()
+    
+    existing_session = db_manager.get_session_by_chat(chat.id)
+    if existing_session:
+        await update.message.reply_text(f"""
+⚠️ **Session Already Active**
 
-📝 **Quick Start:**
-1. Use /create_event to create your first quest
-2. Add stages with tasks and challenges  
-3. Create a session and invite your group
-4. Start the adventure!
+This group already has an active quest session:
+• **Session ID:** #{existing_session.id}
+• **Status:** {existing_session.status.title()}
 
-Type /help for all available commands.
+**Options:**
+• Continue with current session
+• Use `/session_end` to end current session first
+• Use `/session_status` to check details
+""")
+        return
+    
+    # Check if quest exists and is published
+    event = db_manager.get_event(quest_id)
+    if not event:
+        await update.message.reply_text(f"""
+❌ **Quest Not Found**
+
+Quest #{quest_id} doesn't exist.
+
+**Please check:**
+• Quest ID is correct
+• Quest has been published
+• Ask quest creator for the right ID
+""")
+        return
+    
+    if event.status != 'published':
+        await update.message.reply_text(f"""
+❌ **Quest Not Published**
+
+Quest #{quest_id} "{event.title}" is not published yet.
+
+**Status:** {event.status.title()}
+
+**Ask the quest creator to publish it first.**
+""")
+        return
+    
+    # Create session automatically
+    session = db_manager.create_session_from_event(quest_id, chat.id, user.id)
+    
+    # Auto-register all group members (excluding admins and bots)
+    try:
+        member_count = await auto_register_group_members(context.bot, chat.id, session.id)
+    except Exception as e:
+        logger.warning(f"Could not register all group members: {e}")
+        member_count = 0
+    
+    # Get event details
+    event_version = db_manager.get_event_version(session.event_version_id)
+    event_data = event_version.snapshot_data['event']
+    stages = event_version.snapshot_data['stages']
+    
+    message = f"""
+🎮 **Quest Started!**
+
+**🏛️ Quest:** "{event_data['title']}"
+**📊 Session ID:** #{session.id}
+**🎯 Stages:** {len(stages)} challenges ahead
+**🏆 Mode:** {event_data['mode'].title()}
+**👥 Players:** {member_count} group members ready
+
+**📋 How to Play:**
+• All group members participate automatically (admins excluded)
+• Answer challenges directly in this chat
+• Everyone competes for the highest score!
+
+**📱 Commands:**
+• `/hint` - Request a hint (costs points)
+• `/progress` - See your progress
+• `/leaderboard` - View rankings
+• `/status` - Check quest status
+
+🚀 **Let's start the adventure!**
+The first challenge will appear below.
 """
     
     keyboard = [
-        [InlineKeyboardButton("🎯 Create New Event", callback_data='create_event')],
-        [InlineKeyboardButton("📋 My Events", callback_data='list_events')],
-        [InlineKeyboardButton("❓ Help", callback_data='help')]
+        [InlineKeyboardButton("📊 Session Status", callback_data=f'session_status_{session.id}')],
+        [InlineKeyboardButton("▶️ Start Quest", callback_data=f'session_start_{session.id}')],
+        [InlineKeyboardButton("⏸️ Pause Session", callback_data=f'session_pause_{session.id}')],
+        [InlineKeyboardButton("🏁 End Session", callback_data=f'session_end_{session.id}')]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
     
-    await update.message.reply_text(welcome_message, reply_markup=reply_markup)
+    await update.message.reply_text(message, reply_markup=reply_markup)
+    
+    # Auto-start the session and send first stage to all members
+    if member_count > 0:
+        # Start the session
+        db_manager.start_session(session.id)
+        
+        # Send first stage to all registered members
+        if stages:
+            await send_stage_to_all_members(context.bot, session, stages[0])
+            await update.message.reply_text(
+                f"📩 **First challenge sent to all {member_count} players!**\n\n"
+                "Players can now start solving the quest."
+            )
+    
+    # Log the session creation
+    logger.info(f"Auto-created session #{session.id} for quest #{quest_id} in group {chat.id} by user {user.id}, registered {member_count} members")
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle the /help command."""
@@ -228,6 +448,10 @@ This bot is for administrators only in private chats.
 • `/leaderboard [category]` - Rankings (score, accuracy, speed, streak, efficiency)
 • `/export session:<id>` - Export session data for analysis
 
+**📁 Import/Export:**
+• `/export_quest <event_id>` - Export quest as JSON file
+• `/import_quest` - Import quest from JSON document
+
 **📈 Leaderboard Categories:**
 • `score` - Total points earned
 • `accuracy` - Percentage of correct answers
@@ -256,7 +480,19 @@ This bot is for administrators only in private chats.
 - Group sessions use real team competition
 """
     
-    await update.message.reply_text(help_text)
+    # Add interactive buttons for easier navigation
+    keyboard = [
+        [InlineKeyboardButton("🎯 Create New Event", callback_data='create_event')],
+        [InlineKeyboardButton("📋 My Events", callback_data='list_events')],
+        [InlineKeyboardButton("📥 Import Quest", callback_data='import_quest_start'),
+         InlineKeyboardButton("📤 Export Quest", callback_data='export_quest_menu')],
+        [InlineKeyboardButton("📊 Analytics", callback_data='analytics_general')],
+        [InlineKeyboardButton("🏆 Leaderboards", callback_data='leaderboard_menu_0')],
+        [InlineKeyboardButton("🔙 Back to Start", callback_data='back_to_start')]
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    
+    await update.message.reply_text(help_text, reply_markup=reply_markup)
 
 async def create_event_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle the /create_event command."""
@@ -645,6 +881,115 @@ There was a problem starting the quest session.
 Please try again or contact support.
 """)
 
+async def join_team_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle the /join command for player registration."""
+    chat = update.effective_chat
+    user = update.effective_user
+    
+    # Only works in groups
+    if chat.type == 'private':
+        await update.message.reply_text(
+            "❌ Player registration only works in group chats during active quest sessions."
+        )
+        return
+    
+    # Check for active session
+    from database.db_manager import DatabaseManager
+    db_manager = DatabaseManager()
+    
+    session = db_manager.get_session_by_chat(chat.id)
+    if not session:
+        await update.message.reply_text("""
+❌ **No Active Quest Session**
+
+This group doesn't have an active quest session.
+
+**To start a quest:**
+• Ask admin to use `/start #quest_id`
+• Need Quest ID? Ask the quest creator
+""")
+        return
+    
+    try:
+        # Check if user is an admin (admins can't participate as players)
+        try:
+            chat_member = await context.bot.get_chat_member(chat.id, user.id)
+            if chat_member.status in ['administrator', 'creator']:
+                await update.message.reply_text("""
+ℹ️ **Admin Notice**
+
+Group administrators are quest moderators and don't participate as players.
+
+**Your role:**
+• Monitor quest progress
+• Help resolve any issues
+• Manage session controls
+
+**Player participation:** Regular group members only
+""")
+                return
+        except Exception:
+            pass  # If we can't check status, allow joining
+        
+        # Register user as a player
+        success = db_manager.add_team_member(session.id, chat.id, user.id)
+        
+        if success:
+            # Get team info for confirmation
+            team = db_manager.get_team_by_chat(session.id, chat.id)
+            member_count = len(team.members) if team and team.members else 0
+            
+            await update.message.reply_text(f"""
+🎯 **You're now registered as a player!**
+
+**👤 Player:** {user.first_name}
+**📊 Session:** #{session.id}
+**👥 Total Players:** {member_count}
+
+**📱 Player Commands:**
+• `/hint` - Request a hint (costs points)
+• `/progress` - See your current progress  
+• `/leaderboard` - View player rankings
+• `/status` - Check quest status
+
+**🚀 You're ready to play!**
+Challenges will appear in this group chat.
+""")
+            
+            # If this is the first player and session is running, ensure they get current stage
+            if session.status == 'running':
+                event_version = db_manager.get_event_version(session.event_version_id)
+                stages = event_version.snapshot_data['stages']
+                if stages and session.current_stage_index < len(stages):
+                    current_stage = stages[session.current_stage_index]
+                    # Send a reminder about current stage
+                    await update.message.reply_text(f"""
+📝 **Current Challenge:**
+
+🎯 **Stage {current_stage['order_index']}: {current_stage['title']}**
+
+You can now participate! See the challenge above and submit your answer.
+""")
+        else:
+            await update.message.reply_text("""
+⚠️ **Already Registered**
+
+You're already registered as a player in this quest.
+
+**Status:** Ready to play
+**Current progress:** Check with `/progress`
+""")
+    
+    except Exception as e:
+        await update.message.reply_text(f"""
+❌ **Registration Error**
+
+There was a problem registering you as a player.
+**Error:** {str(e)}
+
+Please try again or contact an admin.
+""")
+
 async def session_status_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle the /session_status command."""
     # Check admin access for private chats
@@ -732,7 +1077,7 @@ async def add_stage_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 Let's create your stage step by step!
 
-**Step 1/6: Stage Title**
+**Step 1/9: Stage Title**
 Enter a short, descriptive title for this stage:
 (e.g., "Find the Cathedral", "Uzupis Mystery")
 """
@@ -1072,11 +1417,55 @@ Simply type your answer in this chat. The bot will automatically check it!
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
         
-        await bot.send_message(
-            chat_id=session.chat_id,
-            text=stage_message,
-            reply_markup=reply_markup
-        )
+        # Send stage image first if available
+        materials = stage_data.get('materials', {})
+        images = materials.get('images', [])
+        
+        if images:
+            try:
+                # Send the first image with the stage message as caption
+                image = images[0]
+                file_id = image.get('file_id')
+                caption = image.get('caption', '')
+                
+                if file_id:
+                    # Try to send using Telegram file_id first (faster)
+                    await bot.send_photo(
+                        chat_id=session.chat_id,
+                        photo=file_id,
+                        caption=caption or f"📸 **Stage {stage_data['order_index']}: {stage_data['title']}**\n\n{stage_data['narrative'][:100]}{'...' if len(stage_data['narrative']) > 100 else ''}"
+                    )
+                    
+                    # Send the full stage message separately
+                    await bot.send_message(
+                        chat_id=session.chat_id,
+                        text=stage_message,
+                        reply_markup=reply_markup
+                    )
+                else:
+                    # Fallback: send message without image
+                    logger.warning(f"No file_id found for stage image in stage {stage_data['order_index']}")
+                    await bot.send_message(
+                        chat_id=session.chat_id,
+                        text=stage_message,
+                        reply_markup=reply_markup
+                    )
+                    
+            except Exception as e:
+                logger.error(f"Error sending stage image: {e}")
+                # Fallback: send message without image
+                await bot.send_message(
+                    chat_id=session.chat_id,
+                    text=stage_message,
+                    reply_markup=reply_markup
+                )
+        else:
+            # No image, send message normally
+            await bot.send_message(
+                chat_id=session.chat_id,
+                text=stage_message,
+                reply_markup=reply_markup
+            )
         
         # Send timer warning if there's a time limit
         if time_limit and time_limit <= 30:  # Only for shorter challenges

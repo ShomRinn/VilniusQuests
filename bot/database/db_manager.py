@@ -4,7 +4,8 @@ Database manager for VilniusQuests bot
 
 import os
 import logging
-from sqlalchemy import create_engine
+from datetime import datetime
+from sqlalchemy import create_engine, func
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from .models import Base, Event, Stage, Session as QuestSession, Team, Attempt, Score, EventVersion, HintUsage
@@ -84,15 +85,36 @@ class DatabaseManager:
     def create_event(self, title: str, description: str, creator_id: int, mode: str = 'auto') -> Event:
         """Create a new event."""
         with self.get_session() as session:
+            # Validate input
+            if not title.strip():
+                raise ValueError("Event title cannot be empty")
+            if not description.strip():
+                raise ValueError("Event description cannot be empty")
+            
+            # Check for duplicate title by same creator
+            existing_event = session.query(Event).filter(
+                Event.creator_id == creator_id,
+                Event.title == title.strip(),
+                Event.status != 'archived'
+            ).first()
+            
+            if existing_event:
+                raise ValueError(f"You already have an event titled '{title}'. Please choose a different title.")
+            
+            # Validate mode
+            if mode not in ['auto', 'manual', 'mixed']:
+                raise ValueError(f"Invalid event mode: {mode}. Must be 'auto', 'manual', or 'mixed'")
+            
             event = Event(
-                title=title,
-                description=description,
+                title=title.strip(),
+                description=description.strip(),
                 creator_id=creator_id,
                 mode=mode
             )
             session.add(event)
             session.commit()
             session.refresh(event)
+            logger.info(f"Created new event '{title}' (ID: {event.id}) by user {creator_id}")
             return event
     
     def get_events_by_creator(self, creator_id: int):
@@ -109,15 +131,45 @@ class DatabaseManager:
     def add_stage(self, event_id: int, title: str, narrative: str, order_index: int) -> Stage:
         """Add a stage to an event."""
         with self.get_session() as session:
+            # Validate input
+            if not title.strip():
+                raise ValueError("Stage title cannot be empty")
+            if not narrative.strip():
+                raise ValueError("Stage narrative cannot be empty")
+            
+            # Check if event exists
+            event = session.query(Event).filter(Event.id == event_id).first()
+            if not event:
+                raise ValueError(f"Event {event_id} not found")
+            
+            # Check for duplicate order_index in same event
+            existing_stage = session.query(Stage).filter(
+                Stage.event_id == event_id,
+                Stage.order_index == order_index
+            ).first()
+            
+            if existing_stage:
+                raise ValueError(f"A stage with order_index {order_index} already exists in this event")
+            
+            # Check for duplicate title in same event
+            existing_title = session.query(Stage).filter(
+                Stage.event_id == event_id,
+                Stage.title == title.strip()
+            ).first()
+            
+            if existing_title:
+                raise ValueError(f"A stage titled '{title}' already exists in this event. Please choose a different title.")
+            
             stage = Stage(
                 event_id=event_id,
-                title=title,
-                narrative=narrative,
+                title=title.strip(),
+                narrative=narrative.strip(),
                 order_index=order_index
             )
             session.add(stage)
             session.commit()
             session.refresh(stage)
+            logger.info(f"Created new stage '{title}' (ID: {stage.id}) for event {event_id} at order {order_index}")
             return stage
     
     def get_stages(self, event_id: int):
@@ -237,6 +289,103 @@ class DatabaseManager:
             session.refresh(team)
             return team
     
+    def update_team_members(self, team_id: int, member_ids: list) -> bool:
+        """Update team members list."""
+        with self.get_session() as session:
+            team = session.query(Team).filter(Team.id == team_id).first()
+            if team:
+                team.members = member_ids
+                session.commit()
+                return True
+            return False
+
+    def get_user_stage_progress(self, session_id: int, user_id: int, stage_id: int) -> dict:
+        """Get user's progress on a specific stage."""
+        with self.get_session() as session:
+            attempt = session.query(Attempt).filter(
+                Attempt.session_id == session_id,
+                Attempt.user_id == user_id,
+                Attempt.stage_id == stage_id,
+                Attempt.is_correct == True
+            ).first()
+            
+            if attempt:
+                return {
+                    'completed': True,
+                    'score': attempt.validation_result.get('score', 0) if attempt.validation_result else 0
+                }
+            return {'completed': False, 'score': 0}
+
+    def add_individual_score(self, session_id: int, user_id: int, stage_id: int, points: int, score_type: str, attempt_id: int = None) -> bool:
+        """Add score for individual player."""
+        with self.get_session() as session:
+            # Find the team for this session/chat
+            team = session.query(Team).filter(
+                Team.session_id == session_id
+            ).first()
+            
+            if team:
+                score = Score(
+                    team_id=team.id,
+                    stage_id=stage_id,
+                    points=points,
+                    score_type=score_type,
+                    description=f"User {user_id} - {score_type}",
+                    attempt_id=attempt_id
+                )
+                session.add(score)
+                session.commit()
+                return True
+            return False
+
+    def get_user_total_score(self, session_id: int, user_id: int) -> int:
+        """Get total score for a user in a session."""
+        with self.get_session() as session:
+            # Find scores for this user via attempts
+            total = session.query(func.sum(Score.points)).join(Attempt).filter(
+                Attempt.session_id == session_id,
+                Attempt.user_id == user_id,
+                Attempt.is_correct == True
+            ).scalar()
+            return total or 0
+
+    def count_stage_completions(self, session_id: int, stage_id: int) -> int:
+        """Count how many players completed a stage."""
+        with self.get_session() as session:
+            count = session.query(Attempt).filter(
+                Attempt.session_id == session_id,
+                Attempt.stage_id == stage_id,
+                Attempt.is_correct == True
+            ).count()
+            return count
+
+    def advance_session_stage(self, session_id: int) -> bool:
+        """Advance the entire session to the next stage."""
+        with self.get_session() as session:
+            quest_session = session.query(QuestSession).filter(QuestSession.id == session_id).first()
+            if quest_session:
+                quest_session.current_stage_index += 1
+                session.commit()
+                return True
+            return False
+
+    def add_team_member(self, session_id: int, tg_chat_id: int, user_id: int) -> bool:
+        """Add a member to the group team."""
+        with self.get_session() as session:
+            team = session.query(Team).filter(
+                Team.session_id == session_id,
+                Team.tg_chat_id == tg_chat_id
+            ).first()
+            
+            if team:
+                members = team.members or []
+                if user_id not in members:
+                    members.append(user_id)
+                    team.members = members
+                    session.commit()
+                return True
+            return False
+
     def get_team_by_chat(self, session_id: int, tg_chat_id: int) -> Team:
         """Get team for a chat in a session."""
         with self.get_session() as session:
@@ -390,7 +539,8 @@ class DatabaseManager:
     
     # Enhanced stage operations
     def update_stage_details(self, stage_id: int, task_type: str = None, 
-                           correct_answers: list = None, base_points: int = None) -> Stage:
+                           correct_answers: list = None, base_points: int = None,
+                           hints: list = None, time_limit: int = None) -> Stage:
         """Update stage details after creation."""
         with self.get_session() as session:
             stage = session.query(Stage).filter(Stage.id == stage_id).first()
@@ -403,6 +553,10 @@ class DatabaseManager:
                 stage.correct_answers = correct_answers
             if base_points is not None:
                 stage.base_points = base_points
+            if hints:
+                stage.hints = hints
+            if time_limit is not None:
+                stage.time_limit = time_limit
             
             session.commit()
             session.refresh(stage)
@@ -1741,6 +1895,251 @@ class DatabaseManager:
             logger.error(f"Error updating event {event_id}: {e}")
             return False
     
+    def update_stage_materials(self, stage_id: int, materials: dict) -> bool:
+        """Update stage materials (images, files, etc.)."""
+        try:
+            with self.get_session() as session:
+                stage = session.query(Stage).filter(Stage.id == stage_id).first()
+                if not stage:
+                    raise ValueError(f"Stage {stage_id} not found")
+                
+                # Update materials field
+                stage.materials = materials
+                stage.updated_at = func.now()
+                session.commit()
+                
+                logger.info(f"Successfully updated materials for stage {stage_id}")
+                return True
+                
+        except Exception as e:
+            logger.error(f"Error updating stage materials {stage_id}: {e}")
+            raise
+    
+    # ============================================================================
+    # IMPORT/EXPORT FUNCTIONS
+    # ============================================================================
+
+    def export_quest_to_json(self, event_id: int, exported_by: int) -> dict:
+        """Export event and all stages to JSON format."""
+        try:
+            with self.get_session() as session:
+                # Get event
+                event = session.query(Event).filter(Event.id == event_id).first()
+                if not event:
+                    raise ValueError(f"Event {event_id} not found")
+                
+                # Get all stages
+                stages = session.query(Stage).filter(
+                    Stage.event_id == event_id
+                ).order_by(Stage.order_index).all()
+                
+                # Create export data structure
+                export_data = {
+                    "metadata": {
+                        "export_version": "1.0",
+                        "exported_at": datetime.now().isoformat(),
+                        "exported_by": exported_by,
+                        "bot_version": "1.0.0",
+                        "original_event_id": event_id
+                    },
+                    "event": {
+                        "title": event.title,
+                        "description": event.description,
+                        "mode": event.mode,
+                        "status": event.status,
+                        "settings": event.settings or {}
+                    },
+                    "stages": []
+                }
+                
+                # Add stages
+                for stage in stages:
+                    stage_data = {
+                        "order_index": stage.order_index,
+                        "title": stage.title,
+                        "narrative": stage.narrative,
+                        "task_type": stage.task_type,
+                        "correct_answers": stage.correct_answers or [],
+                        "validation_rules": stage.validation_rules or {},
+                        "base_points": stage.base_points,
+                        "scoring_rules": stage.scoring_rules or {},
+                        "hints": stage.hints or [],
+                        "hint_schedule": stage.hint_schedule or {},
+                        "time_limit": stage.time_limit,
+                        "timeout_action": stage.timeout_action,
+                        "fail_action": stage.fail_action,
+                        "materials": stage.materials or {}
+                    }
+                    export_data["stages"].append(stage_data)
+                
+                logger.info(f"Successfully exported event {event_id} with {len(stages)} stages")
+                return export_data
+                
+        except Exception as e:
+            logger.error(f"Error exporting event {event_id}: {e}")
+            raise
+
+    def import_quest_from_json(self, import_data: dict, imported_by: int, import_mode: str = "new") -> Event:
+        """Import event and stages from JSON data."""
+        try:
+            # Validate import data structure
+            self._validate_import_data(import_data)
+            
+            with self.get_session() as session:
+                # Create new event
+                event_data = import_data["event"]
+                
+                # Check for duplicate event title by same creator
+                original_title = event_data["title"].strip()
+                title = original_title
+                counter = 1
+                
+                while True:
+                    existing_event = session.query(Event).filter(
+                        Event.creator_id == imported_by,
+                        Event.title == title,
+                        Event.status != 'archived'
+                    ).first()
+                    
+                    if not existing_event:
+                        break
+                    
+                    # Generate unique title
+                    counter += 1
+                    title = f"{original_title} (Import {counter})"
+                
+                new_event = Event(
+                    title=title,
+                    description=event_data["description"],
+                    creator_id=imported_by,
+                    mode=event_data["mode"],
+                    status="draft",  # Always import as draft
+                    settings=event_data.get("settings", {})
+                )
+                
+                session.add(new_event)
+                session.flush()  # Get the ID
+                
+                # Import stages
+                stages_data = import_data["stages"]
+                stage_titles = set()  # Track stage titles for duplicates
+                
+                for stage_data in stages_data:
+                    # Check for duplicate stage titles within the import
+                    stage_title = stage_data["title"].strip()
+                    if stage_title in stage_titles:
+                        raise ValueError(f"Duplicate stage title found in import: '{stage_title}'")
+                    stage_titles.add(stage_title)
+                    
+                    new_stage = Stage(
+                        event_id=new_event.id,
+                        order_index=stage_data["order_index"],
+                        title=stage_title,
+                        narrative=stage_data["narrative"].strip(),
+                        task_type=stage_data.get("task_type", "auto"),
+                        correct_answers=stage_data.get("correct_answers", []),
+                        validation_rules=stage_data.get("validation_rules", {}),
+                        base_points=stage_data.get("base_points", 50),
+                        scoring_rules=stage_data.get("scoring_rules", {}),
+                        hints=stage_data.get("hints", []),
+                        hint_schedule=stage_data.get("hint_schedule", {}),
+                        time_limit=stage_data.get("time_limit"),
+                        timeout_action=stage_data.get("timeout_action", "stay"),
+                        fail_action=stage_data.get("fail_action", "stay"),
+                        materials=stage_data.get("materials", {})
+                    )
+                    session.add(new_stage)
+                
+                session.commit()
+                
+                logger.info(f"Successfully imported event '{new_event.title}' with {len(stages_data)} stages")
+                return new_event
+                
+        except Exception as e:
+            logger.error(f"Error importing quest: {e}")
+            raise
+
+    def _validate_import_data(self, data: dict) -> None:
+        """Validate the structure of import data."""
+        # Check required top-level keys
+        required_keys = ["metadata", "event", "stages"]
+        for key in required_keys:
+            if key not in data:
+                raise ValueError(f"Missing required key: {key}")
+        
+        # Check metadata
+        metadata = data["metadata"]
+        if "export_version" not in metadata:
+            raise ValueError("Missing export_version in metadata")
+        
+        # Check version compatibility
+        export_version = metadata["export_version"]
+        if export_version != "1.0":
+            raise ValueError(f"Unsupported export version: {export_version}")
+        
+        # Check event data
+        event = data["event"]
+        required_event_keys = ["title", "description", "mode"]
+        for key in required_event_keys:
+            if key not in event:
+                raise ValueError(f"Missing required event key: {key}")
+        
+        # Validate mode
+        if event["mode"] not in ["auto", "manual", "mixed"]:
+            raise ValueError(f"Invalid event mode: {event['mode']}")
+        
+        # Check stages
+        stages = data["stages"]
+        if not isinstance(stages, list):
+            raise ValueError("Stages must be a list")
+        
+        if len(stages) == 0:
+            raise ValueError("Import must contain at least one stage")
+        
+        # Validate each stage
+        for i, stage in enumerate(stages):
+            required_stage_keys = ["order_index", "title", "narrative", "task_type"]
+            for key in required_stage_keys:
+                if key not in stage:
+                    raise ValueError(f"Missing required key '{key}' in stage {i+1}")
+            
+            # Validate task type
+            valid_task_types = ["auto", "manual", "mixed"]
+            if stage["task_type"] not in valid_task_types:
+                raise ValueError(f"Invalid task_type in stage {i+1}: {stage['task_type']}")
+            
+            # Validate answers for stages that require them
+            answer_required_types = ["auto", "mixed"]
+            if stage["task_type"] in answer_required_types:
+                answers = stage.get("correct_answers", [])
+                if not answers or len(answers) == 0:
+                    raise ValueError(f"Stage {i+1} with task_type '{stage['task_type']}' must have correct_answers")
+        
+        # Validate order indices are sequential
+        order_indices = [stage["order_index"] for stage in stages]
+        expected_indices = list(range(1, len(stages) + 1))
+        if sorted(order_indices) != expected_indices:
+            raise ValueError("Stage order_index values must be sequential starting from 1")
+        
+        # Check for duplicate stage order indices
+        if len(order_indices) != len(set(order_indices)):
+            raise ValueError("Duplicate stage order_index values found")
+        
+        # Validate stage titles and narratives are not empty
+        for i, stage in enumerate(stages):
+            if not stage.get("title", "").strip():
+                raise ValueError(f"Stage {i+1} title cannot be empty")
+            if not stage.get("narrative", "").strip():
+                raise ValueError(f"Stage {i+1} narrative cannot be empty")
+        
+        # Validate event title is not empty
+        if not event.get("title", "").strip():
+            raise ValueError("Event title cannot be empty")
+        if not event.get("description", "").strip():
+            raise ValueError("Event description cannot be empty")
+        
+        logger.info("Import data validation completed successfully")
+
     def close(self):
         """Close database connections."""
         if self.engine:

@@ -175,3 +175,7 @@ config/local.py
 logs/
 temp/
 *.tmp
+
+# VilniusQuests uploads and temporary files
+uploads/
+temp/imports/

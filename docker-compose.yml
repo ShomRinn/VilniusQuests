@@ -37,6 +37,8 @@ services:
     volumes:
       - ./logs:/app/logs
       - ./.env:/app/.env:ro
+      - uploads_data:/app/uploads
+      - temp_data:/app/temp
     depends_on:
       postgres:
         condition: service_healthy
@@ -69,6 +71,10 @@ volumes:
   postgres_data:
     driver: local
   redis_data:
+    driver: local
+  uploads_data:
+    driver: local
+  temp_data:
     driver: local
 
 networks:
