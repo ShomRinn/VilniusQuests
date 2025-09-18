@@ -237,9 +237,9 @@ Enter the location and what players should do:
         user_data['stage_step'] = 'question'
         
         await update.message.reply_text(f"""
-✅ **Location saved:** {text[:100]}{"..." if len(text) > 100 else ""}
+✅ Location saved: {text[:100]}{"..." if len(text) > 100 else ""}
 
-**Step 3/9: Question**
+Step 3/9: Question
 What question should players answer at this location?
 (e.g., "What year was this monument erected?", "How many windows are on the front facade?")
 """)
@@ -250,14 +250,14 @@ What question should players answer at this location?
         user_data['stage_step'] = 'task_type'
         
         message = f"""
-✅ **Question saved:** {text[:100]}{"..." if len(text) > 100 else ""}
+✅ Question saved: {text[:100]}{"..." if len(text) > 100 else ""}
 
-**Step 4/9: Task Type**
+Step 4/9: Task Type
 How should answers be validated?
 
-**auto** - Automatic text checking
-**manual** - Admin reviews each answer
-**mixed** - Some auto validation + admin review
+auto - Automatic text checking
+manual - Admin reviews each answer
+mixed - Some auto validation + admin review
 
 Reply with: auto, manual, or mixed
 """
@@ -277,16 +277,16 @@ Reply with: auto, manual, or mixed
         user_data['stage_step'] = 'answers'
         
         await update.message.reply_text(f"""
-✅ **Task type saved:** {task_type.title()}
+✅ Task type saved: {task_type.title()}
 
-**Step 5/9: Correct Answers**
+Step 5/9: Correct Answers
 Enter the correct answers (one per line):
 (e.g., for "What year was Uzupis Republic declared?")
 1997
 nineteen ninety seven
 1997 year
 
-**💡 Tips:**
+💡 Tips:
 • Each line is one valid answer
 • Case doesn't matter for auto validation
 • Use synonyms for better player experience
@@ -299,13 +299,13 @@ nineteen ninety seven
         user_data['stage_step'] = 'scoring'
         
         await update.message.reply_text(f"""
-✅ **Answers saved:** {len(answers)} accepted answers
+✅ Answers saved: {len(answers)} accepted answers
 
-**Step 6/9: Scoring**
+Step 6/9: Scoring
 Enter base points for completing this stage:
 (e.g., 50, 100, 75)
 
-**💡 Standard values:**
+💡 Standard values:
 • Easy stages: 25-50 points
 • Medium stages: 50-100 points  
 • Hard stages: 100-200 points
@@ -330,20 +330,20 @@ Enter base points for completing this stage:
         user_data['stage_step'] = 'hints'
         
         await update.message.reply_text(f"""
-✅ **Points saved:** {points}
+✅ Points saved: {points}
 
-**Step 7/9: Hints (Optional)**
+Step 7/9: Hints (Optional)
 Provide hints to help players if they get stuck.
 
-**💡 Hint Format:**
-Enter hints separated by semicolons (;) or type **"skip"** to continue:
+💡 Hint Format:
+Enter hints separated by semicolons (;) or type "skip" to continue:
 • Example: "Look for statues;Count the windows;Check the inscription"
 • Hints are revealed progressively
 • Each hint costs points
 
-**Options:**
+Options:
 • Enter hints: "Hint 1;Hint 2;Hint 3"
-• Type **"skip"** to continue without hints
+• Type "skip" to continue without hints
 """)
     
     elif step == 'hints':
@@ -352,18 +352,18 @@ Enter hints separated by semicolons (;) or type **"skip"** to continue:
             # Skip hints and move to timers
             user_data['stage_step'] = 'timers'
             await update.message.reply_text(f"""
-✅ **Hints skipped**
+✅ Hints skipped
 
-**Step 8/9: Timers (Optional)**
+Step 8/9: Timers (Optional)
 Set time limits for this stage.
 
-**⏱️ Timer Options:**
-Enter time limit in minutes or type **"skip"** to continue:
+⏱️ Timer Options:
+Enter time limit in minutes or type "skip" to continue:
 • Example: "30" for 30 minutes
-• Type **"skip"** for no time limit
+• Type "skip" for no time limit
 • Time limits add pressure and urgency
 
-**Recommended:**
+Recommended:
 • Easy stages: 20-30 minutes
 • Medium stages: 15-25 minutes
 • Hard stages: 10-20 minutes
@@ -379,18 +379,18 @@ Enter time limit in minutes or type **"skip"** to continue:
             user_data['stage_step'] = 'timers'
             
             await update.message.reply_text(f"""
-✅ **Hints saved:** {len(hints)} hints configured
+✅ Hints saved: {len(hints)} hints configured
 
-**Step 8/9: Timers (Optional)**
+Step 8/9: Timers (Optional)
 Set time limits for this stage.
 
-**⏱️ Timer Options:**
-Enter time limit in minutes or type **"skip"** to continue:
+⏱️ Timer Options:
+Enter time limit in minutes or type "skip" to continue:
 • Example: "30" for 30 minutes
-• Type **"skip"** for no time limit
+• Type "skip" for no time limit
 • Time limits add pressure and urgency
 
-**Recommended:**
+Recommended:
 • Easy stages: 20-30 minutes
 • Medium stages: 15-25 minutes
 • Hard stages: 10-20 minutes
@@ -402,17 +402,17 @@ Enter time limit in minutes or type **"skip"** to continue:
             # Skip timers and move to image
             user_data['stage_step'] = 'image'
             await update.message.reply_text(f"""
-✅ **Timers skipped**
+✅ Timers skipped
 
-**Step 9/9: Stage Image (Optional)**
+Step 9/9: Stage Image (Optional)
 You can attach an image to help players with this stage.
 
-**📸 Image Options:**
+📸 Image Options:
 • Send a photo to attach it to this stage
-• Type **"skip"** to continue without an image
-• Type **"cancel"** to abort stage creation
+• Type "skip" to continue without an image
+• Type "cancel" to abort stage creation
 
-**💡 Tips:**
+💡 Tips:
 • Images will be shown when teams reach this stage
 • Maximum file size: 20MB
 • Supported formats: JPG, PNG, GIF, WebP
@@ -437,17 +437,17 @@ You can attach an image to help players with this stage.
             user_data['stage_step'] = 'image'
             
             await update.message.reply_text(f"""
-✅ **Timer saved:** {time_limit} minutes
+✅ Timer saved: {time_limit} minutes
 
-**Step 9/9: Stage Image (Optional)**
+Step 9/9: Stage Image (Optional)
 You can attach an image to help players with this stage.
 
-**📸 Image Options:**
+📸 Image Options:
 • Send a photo to attach it to this stage
-• Type **"skip"** to continue without an image
-• Type **"cancel"** to abort stage creation
+• Type "skip" to continue without an image
+• Type "cancel" to abort stage creation
 
-**💡 Tips:**
+💡 Tips:
 • Images will be shown when teams reach this stage
 • Maximum file size: 20MB
 • Supported formats: JPG, PNG, GIF, WebP
@@ -466,7 +466,7 @@ You can attach an image to help players with this stage.
             await update.message.reply_text("❌ Stage creation cancelled.")
         else:
             await update.message.reply_text(
-                "📸 Please send a photo, type **'skip'** to continue without image, or **'cancel'** to abort."
+                "📸 Please send a photo, type 'skip' to continue without image, or 'cancel' to abort."
             )
     
     elif step == 'confirm':
@@ -497,22 +497,22 @@ async def show_stage_creation_summary(update: Update, context: ContextTypes.DEFA
     has_timer = 'stage_time_limit' in user_data
     
     summary = f"""
-📋 **Confirm Stage Creation**
+📋 Confirm Stage Creation
 
-**🏗️ Stage Summary:**
-• **Event:** #{event_id}
-• **Title:** {title}
-• **Type:** {task_type.title()}
-• **Points:** {points}
-• **Answers:** {len(answers)} configured
-• **Hints:** {len(user_data['stage_hints']) if has_hints else 0} configured
-• **Timer:** {user_data['stage_time_limit'] if has_timer else 'No limit'} {'minutes' if has_timer else ''}
-• **Image:** {'✅ Attached' if has_image else '❌ None'}
+🏗️ Stage Summary:
+• Event: #{event_id}
+• Title: {title}
+• Type: {task_type.title()}
+• Points: {points}
+• Answers: {len(answers)} configured
+• Hints: {len(user_data['stage_hints']) if has_hints else 0} configured
+• Timer: {user_data['stage_time_limit'] if has_timer else 'No limit'} {'minutes' if has_timer else ''}
+• Image: {'✅ Attached' if has_image else '❌ None'}
 
-**📝 Narrative Preview:**
+📝 Narrative Preview:
 {narrative[:200]}{"..." if len(narrative) > 200 else ""}
 
-**✅ Create this stage?**
+✅ Create this stage?
 """
     
     # Create confirmation buttons
@@ -575,19 +575,19 @@ async def create_stage_from_data(update: Update, context: ContextTypes.DEFAULT_T
         has_timer = 'stage_time_limit' in user_data
         
         success_message = f"""
-🎉 **Stage Created Successfully!**
+🎉 Stage Created Successfully!
 
-**🏗️ Stage Details:**
-• **ID:** #{stage_id}
-• **Event:** #{event_id}
-• **Title:** {stage_title}
-• **Order:** #{order_index}
-• **Type:** {user_data['stage_task_type'].title()}
-• **Points:** {user_data['stage_points']}
-• **Answers:** {len(user_data['stage_answers'])} configured
-• **Hints:** {len(user_data['stage_hints']) if has_hints else 0} configured
-• **Timer:** {user_data['stage_time_limit'] if has_timer else 'No limit'} {'minutes' if has_timer else ''}
-• **Image:** {'✅ Attached' if has_image else '❌ None'}
+🏗️ Stage Details:
+• ID: #{stage_id}
+• Event: #{event_id}
+• Title: {stage_title}
+• Order: #{order_index}
+• Type: {user_data['stage_task_type'].title()}
+• Points: {user_data['stage_points']}
+• Answers: {len(user_data['stage_answers'])} configured
+• Hints: {len(user_data['stage_hints']) if has_hints else 0} configured
+• Timer: {user_data['stage_time_limit'] if has_timer else 'No limit'} {'minutes' if has_timer else ''}
+• Image: {'✅ Attached' if has_image else '❌ None'}
 """
         
         # Create interactive buttons
@@ -608,10 +608,10 @@ async def create_stage_from_data(update: Update, context: ContextTypes.DEFAULT_T
         
     except Exception as e:
         await update.message.reply_text(f"""
-❌ **Error Creating Stage**
+❌ Error Creating Stage
 
 There was a problem saving your stage to the database.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """)
@@ -650,9 +650,9 @@ async def handle_field_editing_step(update: Update, context: ContextTypes.DEFAUL
                     session.commit()
                 
                 await update.message.reply_text(f"""
-✅ **Title Updated Successfully**
+✅ Title Updated Successfully
 
-**New Title:** {text}
+New Title: {text}
 
 The stage title has been updated.
 """)
@@ -666,9 +666,9 @@ The stage title has been updated.
                 session.commit()
             
             await update.message.reply_text(f"""
-✅ **Location & Description Updated**
+✅ Location & Description Updated
 
-**New Description:** {text[:100]}{"..." if len(text) > 100 else ""}
+New Description: {text[:100]}{"..." if len(text) > 100 else ""}
 
 The stage location and description have been updated.
 """)
@@ -686,9 +686,9 @@ The stage location and description have been updated.
                 session.commit()
             
             await update.message.reply_text(f"""
-✅ **Question Updated**
+✅ Question Updated
 
-**New Question:** {text}
+New Question: {text}
 
 The question has been added to the stage description.
 """)
@@ -699,9 +699,9 @@ The question has been added to the stage description.
             db_manager.update_stage_details(stage_id, correct_answers=answers)
             
             await update.message.reply_text(f"""
-✅ **Answers Updated**
+✅ Answers Updated
 
-**New Answers:** {len(answers)} configured
+New Answers: {len(answers)} configured
 {chr(10).join([f"• {answer}" for answer in answers[:5]])}
 {"..." if len(answers) > 5 else ""}
 
@@ -719,9 +719,9 @@ The correct answers have been updated.
                 db_manager.update_stage_details(stage_id, base_points=points)
                 
                 await update.message.reply_text(f"""
-✅ **Points Updated**
+✅ Points Updated
 
-**New Points:** {points}
+New Points: {points}
 
 The base points for this stage have been updated.
 """)
@@ -735,9 +735,9 @@ The base points for this stage have been updated.
             db_manager.update_stage_details(stage_id, hints=hints)
             
             await update.message.reply_text(f"""
-✅ **Hints Updated**
+✅ Hints Updated
 
-**New Hints:** {len(hints)} configured
+New Hints: {len(hints)} configured
 {chr(10).join([f"{i+1}. {hint}" for i, hint in enumerate(hints)])}
 
 The hints have been updated.
@@ -756,7 +756,7 @@ The hints have been updated.
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
         
-        await update.message.reply_text("**What would you like to do next?**", reply_markup=reply_markup)
+        await update.message.reply_text("What would you like to do next?", reply_markup=reply_markup)
         
     except Exception as e:
         await update.message.reply_text(f"❌ Error updating {field}: {str(e)}")
@@ -777,12 +777,12 @@ async def handle_quest_answer(update: Update, context: ContextTypes.DEFAULT_TYPE
         ban_status = db_manager.is_user_banned(user.id)
         if ban_status['banned']:
             await update.message.reply_text(f"""
-🚫 **Access Denied**
+🚫 Access Denied
 
 {user.first_name}, you are currently banned from participating.
 
-**Reason:** {ban_status['reason']}
-**Contact:** System administrators for appeals
+Reason: {ban_status['reason']}
+Contact: System administrators for appeals
 """)
             return
     except Exception:
@@ -811,11 +811,11 @@ async def handle_quest_answer(update: Update, context: ContextTypes.DEFAULT_TYPE
         team = db_manager.get_team_by_chat(session.id, chat.id)
         if not team:
             await update.message.reply_text(f"""
-❌ **No Active Quest**
+❌ No Active Quest
 
 {user.first_name}, there's no active quest in this group.
 
-**To start a quest:**
+To start a quest:
 • Ask admin to use `/start #quest_id`
 """)
             return
@@ -825,16 +825,16 @@ async def handle_quest_answer(update: Update, context: ContextTypes.DEFAULT_TYPE
             chat_member = await context.bot.get_chat_member(chat.id, user.id)
             if chat_member.status in ['administrator', 'creator']:
                 await update.message.reply_text(f"""
-ℹ️ **Admin Notice**
+ℹ️ Admin Notice
 
 {user.first_name}, you're a group administrator and don't participate in quests.
 
-**Your role:**
+Your role:
 • Monitor quest progress
 • Help resolve any issues
 • Manage session controls
 
-**Players:** Regular group members only
+Players: Regular group members only
 """)
                 return
         except Exception:
@@ -844,7 +844,7 @@ async def handle_quest_answer(update: Update, context: ContextTypes.DEFAULT_TYPE
         if not team.members or user.id not in team.members:
             db_manager.add_team_member(session.id, chat.id, user.id)
             await update.message.reply_text(f"""
-🎯 **Welcome to the quest, {user.first_name}!**
+🎯 Welcome to the quest, {user.first_name}!
 
 You're now participating in this group quest.
 Answer challenges directly in this chat!
@@ -856,7 +856,7 @@ Answer challenges directly in this chat!
         
         if session.current_stage_index >= len(stages):
             await update.message.reply_text(f"""
-🎉 **Quest Complete!**
+🎉 Quest Complete!
 
 Congratulations! This quest has been completed.
 Check `/leaderboard` to see final results!
@@ -879,12 +879,12 @@ Check `/leaderboard` to see final results!
         # Check if time limit expired
         if timer_status.get('expired', False):
             await update.message.reply_text(f"""
-⏰ **Time's Up!**
+⏰ Time's Up!
 
 {team.name}, time has expired for this stage.
 
-**💡 Stage:** {current_stage['title']}
-**⏱️ Time Limit:** {timer_status.get('time_limit_minutes', 0)} minutes
+💡 Stage: {current_stage['title']}
+⏱️ Time Limit: {timer_status.get('time_limit_minutes', 0)} minutes
 
 Moving to next stage...
 """)
@@ -951,19 +951,19 @@ Moving to next stage...
                 performance_stats = db_manager.get_team_performance_stats(team.id)
                 
                 await update.message.reply_text(f"""
-🎉 **{team.name} - QUEST COMPLETED!**
+🎉 {team.name} - QUEST COMPLETED!
 
-🏆 **Fantastic work {user.first_name}!**
+🏆 Fantastic work {user.first_name}!
 Your team has successfully completed all {len(stages)} stages!
 
-**📊 Final Performance:**
-• **Total Score:** {team.total_score} points
-• **Accuracy:** {performance_stats.get('accuracy_rate', 0):.1%}
-• **Best Time:** {performance_stats.get('best_time', 0):.1f} min
-• **Hints Used:** {performance_stats.get('total_hints_used', 0)}
-• **Final Streak:** {performance_stats.get('current_streak', 0)} ✅
+📊 Final Performance:
+• Total Score: {team.total_score} points
+• Accuracy: {performance_stats.get('accuracy_rate', 0):.1%}
+• Best Time: {performance_stats.get('best_time', 0):.1f} min
+• Hints Used: {performance_stats.get('total_hints_used', 0)}
+• Final Streak: {performance_stats.get('current_streak', 0)} ✅
 
-**🎖️ Achievements:**
+🎖️ Achievements:
 • Quest Completed ✅
 • Total Attempts: {performance_stats.get('total_attempts', 0)}
 
@@ -974,15 +974,15 @@ Your team has successfully completed all {len(stages)} stages!
                 
                 # Build detailed scoring message
                 scoring_message = f"""
-✅ **Correct Answer! +{points_awarded} points**
+✅ Correct Answer! +{points_awarded} points
 
-🎯 **Great job {user.first_name}!** {team.name} is advancing!
+🎯 Great job {user.first_name}! {team.name} is advancing!
 """
                 
                 # Add scoring breakdown if available
                 if scoring_details:
                     scoring_message += f"""
-**💰 Scoring Breakdown:**
+💰 Scoring Breakdown:
 • Base Points: +{scoring_details.get('base_points', 0)}
 """
                     if scoring_details.get('time_bonus', 0) > 0:
@@ -998,12 +998,12 @@ Your team has successfully completed all {len(stages)} stages!
                     scoring_message += f"• Time Taken: {elapsed:.1f} minutes\n"
                 
                 scoring_message += f"""
-**📈 Team Status:**
+📈 Team Status:
 • Current Score: {team.total_score} points
 • Stage Progress: {team.current_stage_index - 1}/{len(stages)} completed
 • Performance: {'🔥 On Fire!' if scoring_details.get('streak_bonus', 0) > 0 else '🎯 Steady Progress'}
 
-**🚀 Next Challenge Coming Up...**
+🚀 Next Challenge Coming Up...
 """
                 
                 await update.message.reply_text(scoring_message)
@@ -1013,12 +1013,12 @@ Your team has successfully completed all {len(stages)} stages!
                 await send_stage_to_team(context.bot, session, team, next_stage)
         else:
             await update.message.reply_text(f"""
-❌ **Not quite right, {user.first_name}...**
+❌ Not quite right, {user.first_name}...
 
 {team.name}, that's not the answer we're looking for.
 
-**💡 Stage:** {current_stage['title']}
-**🎯 Try again!** You have unlimited attempts.
+💡 Stage: {current_stage['title']}
+🎯 Try again! You have unlimited attempts.
 
 Need help? Click the hint button or type `hint`.
 """)
@@ -1026,7 +1026,7 @@ Need help? Click the hint button or type `hint`.
     except Exception as e:
         logger.error(f"Error handling quest answer: {e}")
         await update.message.reply_text("""
-❌ **Error Processing Answer**
+❌ Error Processing Answer
 
 There was a problem checking your answer. Please try again.
 """)
@@ -1038,12 +1038,12 @@ There was a problem checking your answer. Please try again.
 async def handle_player_command(update: Update, context: ContextTypes.DEFAULT_TYPE, command: str) -> None:
     """Handle player commands like hint, progress, leaderboard."""
     await update.message.reply_text(f"""
-🔧 **Command: {command}**
+🔧 Command: {command}
 
 This feature is being redesigned for individual players.
 Coming soon in the updated system!
 
-**Available now:**
+Available now:
 • `/join` - Register as player
 • Answer challenges directly in chat
 """)
@@ -1057,7 +1057,7 @@ async def handle_team_join(update: Update, context: ContextTypes.DEFAULT_TYPE, t
     parts = text.split(' ', 2)
     if len(parts) < 3:
         await update.message.reply_text("""
-❌ **Invalid Format**
+❌ Invalid Format
 
 Use: `join team [TeamName]`
 Example: `join team Explorers`
@@ -1077,7 +1077,7 @@ Example: `join team Explorers`
         session = db_manager.get_active_session_for_chat(chat.id)
         if not session:
             await update.message.reply_text("""
-❌ **No Active Session**
+❌ No Active Session
 
 There's no quest session running in this chat.
 An admin needs to start one with `/session_start event:<id>`.
@@ -1088,9 +1088,9 @@ An admin needs to start one with `/session_start event:<id>`.
         existing_team = db_manager.get_user_team(session.id, user.id)
         if existing_team:
             await update.message.reply_text(f"""
-❌ **Already in Team**
+❌ Already in Team
 
-{user.first_name}, you're already a member of **{existing_team.name}**.
+{user.first_name}, you're already a member of {existing_team.name}.
 You can only be in one team per session.
 """)
             return
@@ -1109,16 +1109,16 @@ You can only be in one team per session.
             success = db_manager.join_team(target_team.id, user.id)
             if success:
                 await update.message.reply_text(f"""
-✅ **Joined Team "{target_team.name}"**
+✅ Joined Team "{target_team.name}"
 
-Welcome {user.first_name}! You're now part of **{target_team.name}**.
+Welcome {user.first_name}! You're now part of {target_team.name}.
 
-**📊 Team Status:**
-• **Current Stage:** {target_team.current_stage_index}
-• **Score:** {target_team.total_score} points
-• **Members:** {len(target_team.members) if target_team.members else 1} players
+📊 Team Status:
+• Current Stage: {target_team.current_stage_index}
+• Score: {target_team.total_score} points
+• Members: {len(target_team.members) if target_team.members else 1} players
 
-**🎮 Ready to continue the quest!**
+🎮 Ready to continue the quest!
 """)
             else:
                 await update.message.reply_text("❌ Could not join team. Please try again.")
@@ -1131,19 +1131,19 @@ Welcome {user.first_name}! You're now part of **{target_team.name}**.
                 db_manager.join_team(new_team.id, user.id)
                 
                 await update.message.reply_text(f"""
-🎉 **Team "{team_name}" Created!**
+🎉 Team "{team_name}" Created!
 
-Congratulations {user.first_name}! You've created and joined **{team_name}**.
+Congratulations {user.first_name}! You've created and joined {team_name}.
 
-**📊 Team Details:**
-• **Captain:** {user.first_name}
-• **Status:** Ready to start
-• **Stage:** Waiting for first challenge
+📊 Team Details:
+• Captain: {user.first_name}
+• Status: Ready to start
+• Stage: Waiting for first challenge
 
-**👥 Other players can join with:**
+👥 Other players can join with:
 `join team {team_name}`
 
-**🚀 Your adventure begins now!**
+🚀 Your adventure begins now!
 """)
                 
                 # Send first stage to the new team
@@ -1177,7 +1177,7 @@ async def handle_team_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         team = db_manager.get_user_team(session.id, user.id)
         if not team:
             await update.message.reply_text(f"""
-❌ **Join a Team First**
+❌ Join a Team First
 
 {user.first_name}, you need to join a team to use this command.
 Type: `join team [TeamName]`
@@ -1212,11 +1212,11 @@ async def handle_hint_request(update: Update, context: ContextTypes.DEFAULT_TYPE
         stage_hints = current_stage.get('hints', [])
         if not stage_hints:
             await update.message.reply_text(f"""
-💡 **No Hints Available**
+💡 No Hints Available
 
 {team.name}, this stage doesn't have any hints configured.
 
-**💪 You've got this!** Try analyzing the narrative and location details more carefully.
+💪 You've got this! Try analyzing the narrative and location details more carefully.
 """)
             return
         
@@ -1227,13 +1227,13 @@ async def handle_hint_request(update: Update, context: ContextTypes.DEFAULT_TYPE
         if elapsed_minutes < hint_delay:
             remaining_time = hint_delay - elapsed_minutes
             await update.message.reply_text(f"""
-💡 **Hint Not Ready Yet**
+💡 Hint Not Ready Yet
 
-{team.name}, hints will be available in **{remaining_time:.1f} minutes**.
+{team.name}, hints will be available in {remaining_time:.1f} minutes.
 
-**⏰ Strategy:** Use this time to think through the challenge. Early hints aren't always needed!
+⏰ Strategy: Use this time to think through the challenge. Early hints aren't always needed!
 
-**Current Status:**
+Current Status:
 • Stage: {current_stage['title']}
 • Time Elapsed: {elapsed_minutes:.1f} minutes
 • Hint Available: {hint_delay} minutes
@@ -1243,12 +1243,12 @@ async def handle_hint_request(update: Update, context: ContextTypes.DEFAULT_TYPE
         # Check if all hints have been used
         if hints_used >= len(stage_hints):
             await update.message.reply_text(f"""
-💡 **All Hints Used**
+💡 All Hints Used
 
 {team.name}, you've used all {len(stage_hints)} available hints for this stage.
 
-**🎯 Current Challenge:** {current_stage['title']}
-**💪 Keep trying!** The answer is within reach.
+🎯 Current Challenge: {current_stage['title']}
+💪 Keep trying! The answer is within reach.
 """)
             return
         
@@ -1264,22 +1264,22 @@ async def handle_hint_request(update: Update, context: ContextTypes.DEFAULT_TYPE
             total_hints_used = hint_result['hints_used']
             
             await update.message.reply_text(f"""
-💡 **Hint #{total_hints_used} for {team.name}**
+💡 Hint #{total_hints_used} for {team.name}
 
-🔍 **Stage {team.current_stage_index}:** {current_stage['title']}
+🔍 Stage {team.current_stage_index}: {current_stage['title']}
 
-**💭 Hint:** {hint_text}
+💭 Hint: {hint_text}
 
-**📊 Hint Impact:**
-• **Cost:** -{hint_penalty} points when you answer correctly
-• **Hints Used:** {total_hints_used}/{len(stage_hints)}
-• **Remaining:** {len(stage_hints) - total_hints_used} hints
+📊 Hint Impact:
+• Cost: -{hint_penalty} points when you answer correctly
+• Hints Used: {total_hints_used}/{len(stage_hints)}
+• Remaining: {len(stage_hints) - total_hints_used} hints
 
-**💪 You're getting closer!** Use this clue wisely.
+💪 You're getting closer! Use this clue wisely.
 """)
         else:
             await update.message.reply_text(f"""
-💡 **Hint Error**
+💡 Hint Error
 
 {team.name}, there was a problem providing the hint. Please try again.
 """)
@@ -1287,12 +1287,12 @@ async def handle_hint_request(update: Update, context: ContextTypes.DEFAULT_TYPE
     except Exception as e:
         logger.error(f"Error handling hint request: {e}")
         await update.message.reply_text(f"""
-💡 **Hint for {team.name}**
+💡 Hint for {team.name}
 
-🔍 **Stage {team.current_stage_index} Hint:**
+🔍 Stage {team.current_stage_index} Hint:
 Look carefully at the details mentioned in the narrative. The answer is usually something visible or clearly marked at the location.
 
-**💰 Basic hint** (Advanced hint system temporarily unavailable)
+💰 Basic hint (Advanced hint system temporarily unavailable)
 """)
 
 async def handle_progress_request(update: Update, context: ContextTypes.DEFAULT_TYPE, session, team) -> None:
@@ -1311,42 +1311,42 @@ async def handle_progress_request(update: Update, context: ContextTypes.DEFAULT_
         timer_status = db_manager.get_stage_timer_status(team.id, team.current_stage_index)
         
         progress_message = f"""
-📊 **{team.name} Progress Report**
+📊 {team.name} Progress Report
 
-**🎯 Current Status:**
-• **Stage:** {team.current_stage_index}/{total_stages}
-• **Score:** {team.total_score} points
-• **Status:** {team.status.title()}
+🎯 Current Status:
+• Stage: {team.current_stage_index}/{total_stages}
+• Score: {team.total_score} points
+• Status: {team.status.title()}
 """
 
         # Add timer info if active
         if timer_status.get('active'):
             elapsed = timer_status.get('elapsed_minutes', 0)
-            progress_message += f"• **Current Stage Time:** {elapsed:.1f} minutes\n"
+            progress_message += f"• Current Stage Time: {elapsed:.1f} minutes\n"
             
             if timer_status.get('time_limit_minutes'):
                 remaining = timer_status.get('remaining_minutes', 0)
-                progress_message += f"• **Time Remaining:** {remaining:.1f} minutes ⏰\n"
+                progress_message += f"• Time Remaining: {remaining:.1f} minutes ⏰\n"
 
         progress_message += f"""
-**📈 Performance Metrics:**
-• **Accuracy:** {performance_stats.get('accuracy_rate', 0):.1%}
-• **Current Streak:** {performance_stats.get('current_streak', 0)} ✅
-• **Total Attempts:** {performance_stats.get('total_attempts', 0)}
-• **Hints Used:** {performance_stats.get('total_hints_used', 0)} 💡
+📈 Performance Metrics:
+• Accuracy: {performance_stats.get('accuracy_rate', 0):.1%}
+• Current Streak: {performance_stats.get('current_streak', 0)} ✅
+• Total Attempts: {performance_stats.get('total_attempts', 0)}
+• Hints Used: {performance_stats.get('total_hints_used', 0)} 💡
 """
 
         if performance_stats.get('average_time_per_stage', 0) > 0:
-            progress_message += f"• **Avg Time/Stage:** {performance_stats['average_time_per_stage']:.1f} min\n"
+            progress_message += f"• Avg Time/Stage: {performance_stats['average_time_per_stage']:.1f} min\n"
         if performance_stats.get('best_time', 0) > 0:
-            progress_message += f"• **Best Stage Time:** {performance_stats['best_time']:.1f} min ⚡\n"
+            progress_message += f"• Best Stage Time: {performance_stats['best_time']:.1f} min ⚡\n"
 
         progress_message += f"""
-**👥 Team Info:**
-• **Members:** {len(team.members) if team.members else 1} players
-• **Remaining Stages:** {total_stages - team.current_stage_index + 1}
+👥 Team Info:
+• Members: {len(team.members) if team.members else 1} players
+• Remaining Stages: {total_stages - team.current_stage_index + 1}
 
-**🎖️ Performance Rating:**
+🎖️ Performance Rating:
 """
 
         # Calculate performance rating
@@ -1355,27 +1355,27 @@ async def handle_progress_request(update: Update, context: ContextTypes.DEFAULT_
         hints_ratio = performance_stats.get('total_hints_used', 0) / max(performance_stats.get('correct_attempts', 1), 1)
 
         if accuracy >= 0.9 and streak >= 3:
-            rating = "🔥 **Legendary** - Unstoppable!"
+            rating = "🔥 Legendary - Unstoppable!"
         elif accuracy >= 0.8 and streak >= 2:
-            rating = "🌟 **Excellent** - Great performance!"
+            rating = "🌟 Excellent - Great performance!"
         elif accuracy >= 0.7:
-            rating = "👍 **Good** - Solid progress!"
+            rating = "👍 Good - Solid progress!"
         elif accuracy >= 0.5:
-            rating = "📈 **Improving** - Building momentum!"
+            rating = "📈 Improving - Building momentum!"
         else:
-            rating = "🎯 **Learning** - Every attempt counts!"
+            rating = "🎯 Learning - Every attempt counts!"
 
         progress_message += f"• {rating}\n"
 
         # Add motivational message based on status
         if team.current_stage_index == total_stages:
-            progress_message += "\n🏁 **Final stage!** You're almost there!"
+            progress_message += "\n🏁 Final stage! You're almost there!"
         elif team.current_stage_index > total_stages * 0.75:
-            progress_message += "\n🎯 **Final stretch!** Keep up the momentum!"
+            progress_message += "\n🎯 Final stretch! Keep up the momentum!"
         elif streak >= 3:
-            progress_message += "\n🔥 **On fire!** Amazing streak!"
+            progress_message += "\n🔥 On fire! Amazing streak!"
         else:
-            progress_message += "\n💪 **Keep going!** You've got this!"
+            progress_message += "\n💪 Keep going! You've got this!"
 
         await update.message.reply_text(progress_message)
         
@@ -1383,14 +1383,14 @@ async def handle_progress_request(update: Update, context: ContextTypes.DEFAULT_
         logger.error(f"Error showing progress: {e}")
         # Fallback to basic progress
         await update.message.reply_text(f"""
-📊 **{team.name} Progress Report**
+📊 {team.name} Progress Report
 
-**🎯 Current Status:**
-• **Stage:** {team.current_stage_index}/{total_stages}
-• **Score:** {team.total_score} points
-• **Status:** {team.status.title()}
+🎯 Current Status:
+• Stage: {team.current_stage_index}/{total_stages}
+• Score: {team.total_score} points
+• Status: {team.status.title()}
 
-**👥 Team Members:** {len(team.members) if team.members else 1} players
+👥 Team Members: {len(team.members) if team.members else 1} players
 """)
 
 async def handle_leaderboard_request(update: Update, context: ContextTypes.DEFAULT_TYPE, session) -> None:
@@ -1405,7 +1405,7 @@ async def handle_leaderboard_request(update: Update, context: ContextTypes.DEFAU
         teams.sort(key=lambda t: t.total_score, reverse=True)
         
         leaderboard_text = f"""
-🏆 **Session Leaderboard**
+🏆 Session Leaderboard
 
 """
         
@@ -1414,7 +1414,7 @@ async def handle_leaderboard_request(update: Update, context: ContextTypes.DEFAU
             status_emoji = "✅" if team.status == 'completed' else "🎯"
             
             leaderboard_text += f"""
-{emoji} **{team.name}** {status_emoji}
+{emoji} {team.name} {status_emoji}
    Score: {team.total_score} pts • Stage: {team.current_stage_index}
 
 """
@@ -1451,11 +1451,11 @@ async def handle_event_editing_step(update: Update, context: ContextTypes.DEFAUL
                 
                 event = db_manager.get_event(event_id)
                 await update.message.reply_text(f"""
-📝 **Title unchanged**
+📝 Title unchanged
 
-**Current Description:** "{event.description}"
+Current Description: "{event.description}"
 
-**Step 2/2: New Description**
+Step 2/2: New Description
 Please enter the new description for your event:
 (Send 'skip' to keep current description)
 """)
@@ -1467,11 +1467,11 @@ Please enter the new description for your event:
             
             event = db_manager.get_event(event_id)
             await update.message.reply_text(f"""
-✅ **New title saved:** {text}
+✅ New title saved: {text}
 
-**Current Description:** "{event.description}"
+Current Description: "{event.description}"
 
-**Step 2/2: New Description**
+Step 2/2: New Description
 Please enter the new description for your event:
 (Send 'skip' to keep current description)
 """)
@@ -1493,16 +1493,16 @@ Please enter the new description for your event:
                 event = db_manager.get_event(event_id)
                 
                 success_message = f"""
-✅ **Event Updated Successfully!**
+✅ Event Updated Successfully!
 
-**📝 Event #{event_id}: {event.title}**
+📝 Event #{event_id}: {event.title}
 
-**📋 Updated Details:**
-• **Title:** {event.title}
-• **Description:** {event.description}
-• **Last Modified:** {event.updated_at.strftime('%Y-%m-%d %H:%M')}
+📋 Updated Details:
+• Title: {event.title}
+• Description: {event.description}
+• Last Modified: {event.updated_at.strftime('%Y-%m-%d %H:%M')}
 
-**✨ Changes applied successfully!**
+✨ Changes applied successfully!
 """
                 
                 # Clear editing state
@@ -1522,11 +1522,11 @@ Please enter the new description for your event:
                 ]
                 reply_markup = InlineKeyboardMarkup(keyboard)
                 
-                await update.message.reply_text("**What would you like to do next?**", reply_markup=reply_markup)
+                await update.message.reply_text("What would you like to do next?", reply_markup=reply_markup)
                 
             else:
                 await update.message.reply_text("""
-❌ **Failed to update event**
+❌ Failed to update event
 
 The event might be published (published events cannot be edited) or there was a database error.
 
@@ -1594,7 +1594,7 @@ async def handle_stage_image_upload(update: Update, context: ContextTypes.DEFAUL
         # Validate file size (20MB Telegram limit)
         if photo.file_size and photo.file_size > 20 * 1024 * 1024:
             await update.message.reply_text(
-                "❌ **Image too large!**\n\n"
+                "❌ Image too large!\n\n"
                 "Maximum file size is 20MB.\n"
                 "Please compress your image and try again."
             )
@@ -1635,9 +1635,9 @@ async def handle_stage_image_upload(update: Update, context: ContextTypes.DEFAUL
         user_data['stage_step'] = 'confirm'
         
         confirmation_message = f"""
-✅ **Image uploaded successfully!**
+✅ Image uploaded successfully!
 
-📸 **Image Details:**
+📸 Image Details:
 • File size: {photo.file_size / 1024:.1f} KB
 • Resolution: {photo.width}x{photo.height}
 • Stored as: {filename}
@@ -1648,18 +1648,18 @@ async def handle_stage_image_upload(update: Update, context: ContextTypes.DEFAUL
         
         confirmation_message += f"""
 
-**📋 Stage Summary:**
-• **Title:** {user_data.get('stage_title', 'N/A')}
-• **Location:** {user_data.get('stage_narrative', 'N/A')[:50]}{'...' if len(user_data.get('stage_narrative', '')) > 50 else ''}
-• **Question:** {user_data.get('stage_question', 'N/A')[:50]}{'...' if len(user_data.get('stage_question', '')) > 50 else ''}
-• **Type:** {user_data.get('stage_task_type', 'N/A').title()}
-• **Points:** {user_data.get('stage_points', 'N/A')}
-• **Answers:** {len(user_data.get('stage_answers', []))} configured
-• **Image:** ✅ Attached
+📋 Stage Summary:
+• Title: {user_data.get('stage_title', 'N/A')}
+• Location: {user_data.get('stage_narrative', 'N/A')[:50]}{'...' if len(user_data.get('stage_narrative', '')) > 50 else ''}
+• Question: {user_data.get('stage_question', 'N/A')[:50]}{'...' if len(user_data.get('stage_question', '')) > 50 else ''}
+• Type: {user_data.get('stage_task_type', 'N/A').title()}
+• Points: {user_data.get('stage_points', 'N/A')}
+• Answers: {len(user_data.get('stage_answers', []))} configured
+• Image: ✅ Attached
 
-🎯 **Ready to create this stage?**
+🎯 Ready to create this stage?
 
-Reply with **"yes"** to create the stage, or **"cancel"** to start over.
+Reply with "yes" to create the stage, or "cancel" to start over.
 """
         
         await update.message.reply_text(confirmation_message)
@@ -1667,7 +1667,7 @@ Reply with **"yes"** to create the stage, or **"cancel"** to start over.
     except Exception as e:
         logger.error(f"Error uploading stage image: {e}")
         await update.message.reply_text(
-            f"❌ **Error uploading image:** {str(e)}\n\n"
+            f"❌ Error uploading image: {str(e)}\n\n"
             "Please try again or type 'skip' to continue without an image."
         )
 
@@ -1687,7 +1687,7 @@ async def handle_stage_image_edit(update: Update, context: ContextTypes.DEFAULT_
         # Validate file size
         if photo.file_size and photo.file_size > 20 * 1024 * 1024:
             await update.message.reply_text(
-                "❌ **Image too large!**\n\n"
+                "❌ Image too large!\n\n"
                 "Maximum file size is 20MB.\n"
                 "Please compress your image and try again."
             )
@@ -1744,9 +1744,9 @@ async def handle_stage_image_edit(update: Update, context: ContextTypes.DEFAULT_
         user_data.pop('old_image_path', None)
         
         await update.message.reply_text(f"""
-✅ **Stage image updated successfully!**
+✅ Stage image updated successfully!
 
-📸 **New Image Details:**
+📸 New Image Details:
 • File size: {photo.file_size / 1024:.1f} KB
 • Resolution: {photo.width}x{photo.height}
 • Stage: #{stage_id}
@@ -1757,7 +1757,7 @@ The new image will be shown to teams when they reach this stage.
     except Exception as e:
         logger.error(f"Error updating stage image: {e}")
         await update.message.reply_text(
-            f"❌ **Error updating image:** {str(e)}\n\n"
+            f"❌ Error updating image: {str(e)}\n\n"
             "Please try again."
         )
 
@@ -1784,15 +1784,15 @@ async def handle_document_message(update: Update, context: ContextTypes.DEFAULT_
     # Check if user is in import mode
     if not user_data.get('importing_quest'):
         await update.message.reply_text("""
-📎 **Document Received**
+📎 Document Received
 
 I received your document, but I'm not in import mode.
 
-**To import a quest:**
+To import a quest:
 1. Use `/import_quest` to start import process
 2. Send your JSON file when prompted
 
-**Note:** Only JSON files exported from VilniusQuests bot are supported.
+Note: Only JSON files exported from VilniusQuests bot are supported.
 """)
         return
     
@@ -1801,11 +1801,11 @@ I received your document, but I'm not in import mode.
     # Validate file type
     if not document.file_name.lower().endswith('.json'):
         await update.message.reply_text("""
-❌ **Invalid File Type**
+❌ Invalid File Type
 
 Only JSON files are supported for quest import.
 
-**Expected:**
+Expected:
 • File extension: `.json`
 • Exported from VilniusQuests bot
 
@@ -1817,7 +1817,7 @@ Please send a valid JSON file or use /cancel to abort.
     max_size = 20 * 1024 * 1024  # 20MB
     if document.file_size > max_size:
         await update.message.reply_text(f"""
-❌ **File Too Large**
+❌ File Too Large
 
 Your file is {document.file_size / (1024*1024):.1f}MB, but the maximum allowed size is 20MB.
 
@@ -1827,10 +1827,10 @@ Please compress your quest or contact support for large imports.
     
     try:
         await update.message.reply_text(f"""
-📥 **Processing Import File**
+📥 Processing Import File
 
-**File:** {document.file_name}
-**Size:** {document.file_size / 1024:.1f} KB
+File: {document.file_name}
+Size: {document.file_size / 1024:.1f} KB
 
 Downloading and validating...
 """)
@@ -1866,12 +1866,12 @@ Downloading and validating...
             db_manager._validate_import_data(import_data)
         except ValueError as ve:
             await update.message.reply_text(f"""
-❌ **Invalid Quest File**
+❌ Invalid Quest File
 
 The JSON file is not valid for import:
-**Error:** {str(ve)}
+Error: {str(ve)}
 
-**Please ensure:**
+Please ensure:
 • File was exported from VilniusQuests bot
 • File is not corrupted or modified
 • All required fields are present
@@ -1894,12 +1894,12 @@ Use /cancel to abort or send a valid file.
         
     except json.JSONDecodeError as e:
         await update.message.reply_text(f"""
-❌ **Invalid JSON File**
+❌ Invalid JSON File
 
 The file contains invalid JSON data:
-**Error:** {str(e)}
+Error: {str(e)}
 
-**Please ensure:**
+Please ensure:
 • File is a valid JSON document
 • File was exported from VilniusQuests bot
 • File is not corrupted
@@ -1916,10 +1916,10 @@ Use /cancel to abort or send a valid file.
             
     except Exception as e:
         await update.message.reply_text(f"""
-❌ **Import Error**
+❌ Import Error
 
 There was an error processing your file:
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """)
@@ -1950,25 +1950,25 @@ async def show_import_preview(update: Update, context: ContextTypes.DEFAULT_TYPE
         formatted_date = exported_at
     
     preview_message = f"""
-📋 **Quest Import Preview**
+📋 Quest Import Preview
 
-**📖 Quest Details:**
-• **Title:** {event_data["title"]}
-• **Description:** {event_data["description"][:100]}{"..." if len(event_data["description"]) > 100 else ""}
-• **Mode:** {event_data["mode"].title()}
-• **Stages:** {len(stages_data)} configured
-• **Total Points:** {total_points}
+📖 Quest Details:
+• Title: {event_data["title"]}
+• Description: {event_data["description"][:100]}{"..." if len(event_data["description"]) > 100 else ""}
+• Mode: {event_data["mode"].title()}
+• Stages: {len(stages_data)} configured
+• Total Points: {total_points}
 
-**📦 Export Info:**
-• **Exported:** {formatted_date}
-• **Version:** {metadata.get("export_version", "Unknown")}
-• **Original ID:** #{metadata.get("original_event_id", "Unknown")}
+📦 Export Info:
+• Exported: {formatted_date}
+• Version: {metadata.get("export_version", "Unknown")}
+• Original ID: #{metadata.get("original_event_id", "Unknown")}
 
-**🎯 Stage Summary:**
+🎯 Stage Summary:
 {chr(10).join([f"  {i+1}. {stage['title']} ({stage.get('base_points', 0)} pts)" for i, stage in enumerate(stages_data[:5])])}
 {"  ..." if len(stages_data) > 5 else ""}
 
-**⚠️ Import Options:**
+⚠️ Import Options:
 """
     
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup

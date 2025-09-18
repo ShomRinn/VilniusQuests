@@ -142,10 +142,10 @@ Note: Images are included as references. Recipients will need to re-upload image
             
     except Exception as e:
         await update.message.reply_text(f"""
-❌ **Export Failed**
+❌ Export Failed
 
 There was an error exporting the quest.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """)
@@ -161,20 +161,20 @@ async def import_quest_command(update: Update, context: ContextTypes.DEFAULT_TYP
     context.user_data['importing_quest'] = True
     
     message = """
-📥 **Import Quest from JSON**
+📥 Import Quest from JSON
 
-**Instructions:**
+Instructions:
 1. Send a JSON file exported from VilniusQuests bot
 2. The file will be validated and previewed
 3. Choose to import as new quest or replace existing
 4. Confirm the import to complete
 
-**📋 Supported Files:**
+📋 Supported Files:
 • JSON files (.json)
 • Exported from VilniusQuests bot
 • Maximum size: 20MB
 
-**📎 Send your JSON file now or type /cancel to abort.**
+📎 Send your JSON file now or type /cancel to abort.
 """
     
     keyboard = [

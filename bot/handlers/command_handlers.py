@@ -244,13 +244,13 @@ Example: `/start #123`
         quest_id = int(quest_arg)
     except ValueError:
         await update.message.reply_text("""
-❌ **Invalid Quest ID**
+❌ Invalid Quest ID
 
 Please use a valid quest number:
 • `/start #123`
 • `/start 123`
 
-**💡 Need Quest ID?** Ask the quest creator for the published quest number.
+💡 Need Quest ID? Ask the quest creator for the published quest number.
 """)
         return
     
@@ -261,13 +261,13 @@ Please use a valid quest number:
     existing_session = db_manager.get_session_by_chat(chat.id)
     if existing_session:
         await update.message.reply_text(f"""
-⚠️ **Session Already Active**
+⚠️ Session Already Active
 
 This group already has an active quest session:
-• **Session ID:** #{existing_session.id}
-• **Status:** {existing_session.status.title()}
+• Session ID: #{existing_session.id}
+• Status: {existing_session.status.title()}
 
-**Options:**
+Options:
 • Continue with current session
 • Use `/session_end` to end current session first
 • Use `/session_status` to check details
@@ -278,11 +278,11 @@ This group already has an active quest session:
     event = db_manager.get_event(quest_id)
     if not event:
         await update.message.reply_text(f"""
-❌ **Quest Not Found**
+❌ Quest Not Found
 
 Quest #{quest_id} doesn't exist.
 
-**Please check:**
+Please check:
 • Quest ID is correct
 • Quest has been published
 • Ask quest creator for the right ID
@@ -291,13 +291,13 @@ Quest #{quest_id} doesn't exist.
     
     if event.status != 'published':
         await update.message.reply_text(f"""
-❌ **Quest Not Published**
+❌ Quest Not Published
 
 Quest #{quest_id} "{event.title}" is not published yet.
 
-**Status:** {event.status.title()}
+Status: {event.status.title()}
 
-**Ask the quest creator to publish it first.**
+Ask the quest creator to publish it first.
 """)
         return
     
@@ -317,26 +317,26 @@ Quest #{quest_id} "{event.title}" is not published yet.
     stages = event_version.snapshot_data['stages']
     
     message = f"""
-🎮 **Quest Started!**
+🎮 Quest Started!
 
-**🏛️ Quest:** "{event_data['title']}"
-**📊 Session ID:** #{session.id}
-**🎯 Stages:** {len(stages)} challenges ahead
-**🏆 Mode:** {event_data['mode'].title()}
-**👥 Players:** {member_count} group members ready
+🏛️ Quest: "{event_data['title']}"
+📊 Session ID: #{session.id}
+🎯 Stages: {len(stages)} challenges ahead
+🏆 Mode: {event_data['mode'].title()}
+👥 Players: {member_count} group members ready
 
-**📋 How to Play:**
+📋 How to Play:
 • All group members participate automatically (admins excluded)
 • Answer challenges directly in this chat
 • Everyone competes for the highest score!
 
-**📱 Commands:**
+📱 Commands:
 • `/hint` - Request a hint (costs points)
 • `/progress` - See your progress
 • `/leaderboard` - View rankings
 • `/status` - Check quest status
 
-🚀 **Let's start the adventure!**
+🚀 Let's start the adventure!
 The first challenge will appear below.
 """
     
@@ -359,7 +359,7 @@ The first challenge will appear below.
         if stages:
             await send_stage_to_all_members(context.bot, session, stages[0])
             await update.message.reply_text(
-                f"📩 **First challenge sent to all {member_count} players!**\n\n"
+                f"📩 First challenge sent to all {member_count} players!\n\n"
                 "Players can now start solving the quest."
             )
     
@@ -376,16 +376,16 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         # TEMPORARY: Grant access to user 1956170809 directly (hardcoded admin)
         if user_id != 1956170809:
             await update.message.reply_text("""
-🔒 **Access Restricted**
+🔒 Access Restricted
 
 This bot is for administrators only in private chats.
 
-**🎮 For Players:**
+🎮 For Players:
 • Join group chats where quests are running
 • Use team commands: hint, progress, leaderboard
 • Answer quest questions to advance
 
-**Contact administrators for quest access.**
+Contact administrators for quest access.
 """)
             return
     
@@ -400,26 +400,26 @@ This bot is for administrators only in private chats.
         admin_role = None
     
     help_text = """
-📖 **VilniusQuests Bot Commands**
+📖 VilniusQuests Bot Commands
 
-🎯 **Event Management:**
+🎯 Event Management:
 • `/create_event` - Create a new quest event
 • `/list_events` - View your events  
 • `/publish_event <id>` - Publish event for sessions
 
-🏗️ **Stage Management:**
+🏗️ Stage Management:
 • `/add_stage <event_id>` - Add a stage to event
 • `/edit_stage <event_id> <stage_id>` - Edit a stage
 • `/list_stages <event_id>` - View event stages
 • `/delete_stage <event_id> <stage_id>` - Remove a stage
 • `/duplicate_stage <event_id> <stage_id>` - Copy a stage
 
-🎮 **Session Management:**
+🎮 Session Management:
 • `/create_session <event_id>` - Create a session
 • `/session_start event:<id>` - Start session in group
 • `/session_status` - Check session status
 
-👥 **Team Commands (in groups):**
+👥 Team Commands (in groups):
 • `join team [name]` - Join or create team
 • `hint` - Request hint for current stage
 • `progress` - View team progress  
@@ -428,7 +428,7 @@ This bot is for administrators only in private chats.
 
     if is_admin:
         help_text += f"""
-🛡️ **Admin Commands ({admin_role}):**
+🛡️ Admin Commands ({admin_role}):
 • `/admin` - Main admin control panel
 • `/admin_sessions` - Manage active sessions
 • `/admin_teams` - Team management tools
@@ -443,23 +443,23 @@ This bot is for administrators only in private chats.
 
         # Phase 6: Analytics and data features
         help_text += """
-**📊 Analytics & Data:**
+📊 Analytics & Data:
 • `/analytics` - Comprehensive analytics dashboard
 • `/leaderboard [category]` - Rankings (score, accuracy, speed, streak, efficiency)
 • `/export session:<id>` - Export session data for analysis
 
-**📁 Import/Export:**
+📁 Import/Export:
 • `/export_quest <event_id>` - Export quest as JSON file
 • `/import_quest` - Import quest from JSON document
 
-**📈 Leaderboard Categories:**
+📈 Leaderboard Categories:
 • `score` - Total points earned
 • `accuracy` - Percentage of correct answers
 • `speed` - Fastest completion times
 • `streak` - Consecutive correct answers
 • `efficiency` - Accuracy per hint ratio
 
-**🎯 Enhanced Features:**
+🎯 Enhanced Features:
 • Real-time performance tracking
 • Advanced scoring with bonuses
 • Progressive hint system
@@ -468,13 +468,13 @@ This bot is for administrators only in private chats.
 """
 
     help_text += """
-💡 **Quick Start:**
+💡 Quick Start:
 1. `/create_event` - Create your quest
 2. `/add_stage <event_id>` - Add challenges
 3. `/publish_event <event_id>` - Lock for sessions
 4. Add bot to group → `/session_start event:<id>`
 
-🔗 **Tips:**
+🔗 Tips:
 - Use inline buttons for easier navigation
 - All admin operations work in private chat
 - Group sessions use real team competition
@@ -508,11 +508,11 @@ async def create_event_command(update: Update, context: ContextTypes.DEFAULT_TYP
     context.user_data['event_step'] = 'title'
     
     message = """
-🎯 **Creating New Quest Event**
+🎯 Creating New Quest Event
 
 Let's create your quest step by step!
 
-**Step 1/4: Event Title**
+Step 1/4: Event Title
 Enter a catchy title for your quest (e.g. "Mystery of Old Town"):
 """
     
@@ -610,10 +610,10 @@ Commands:
         
     except Exception as e:
         await update.message.reply_text(f"""
-❌ **Error Loading Events**
+❌ Error Loading Events
 
 There was a problem loading your events from the database.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """)
@@ -655,7 +655,7 @@ async def create_session_command(update: Update, context: ContextTypes.DEFAULT_T
         
         if event.status != 'published':
             await update.message.reply_text(f"""
-❌ **Event Not Published**
+❌ Event Not Published
 
 Event #{event_id} "{event.title}" is still in draft status.
 You need to publish it first before creating sessions.
@@ -673,33 +673,33 @@ Use `/publish_event {event_id}` to publish the event.
         # Check if this is a group chat (recommended)
         if chat_type == 'private':
             message = f"""
-⚠️ **Private Chat Session**
+⚠️ Private Chat Session
 
 You're creating a session in a private chat. While this works for testing, sessions are designed for group chats where teams can compete.
 
-**📱 For the best experience:**
+📱 For the best experience:
 1. Add me to a Telegram group
 2. Make me an admin in that group
 3. Run this command there instead
 
-**Continue anyway?**
+Continue anyway?
 """
         else:
             message = f"""
-🎮 **Creating Session for Event #{event_id}**
+🎮 Creating Session for Event #{event_id}
 
-**Event:** "{event.title}"
-**Version:** v{event_version.version}
-**Status:** Published ✅
-**Stages:** {len(event_version.snapshot_data.get('stages', []))} configured
+Event: "{event.title}"
+Version: v{event_version.version}
+Status: Published ✅
+Stages: {len(event_version.snapshot_data.get('stages', []))} configured
 
-**📋 Session Settings:**
-• **Mode:** {event.mode.title()}
-• **Teams:** Up to 10 teams (configurable)
-• **Duration:** No time limit (configurable)
-• **Hints:** Available with delay (configurable)
+📋 Session Settings:
+• Mode: {event.mode.title()}
+• Teams: Up to 10 teams (configurable)
+• Duration: No time limit (configurable)
+• Hints: Available with delay (configurable)
 
-**⚙️ Ready to Create Session?**
+⚙️ Ready to Create Session?
 This will generate a unique session that teams can join and start playing immediately.
 """
         
@@ -714,10 +714,10 @@ This will generate a unique session that teams can join and start playing immedi
         
     except Exception as e:
         await update.message.reply_text(f"""
-❌ **Error Creating Session**
+❌ Error Creating Session
 
 There was a problem accessing event #{event_id}.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """)
@@ -766,12 +766,12 @@ async def session_start_command(update: Update, context: ContextTypes.DEFAULT_TY
             event_data = event_version.snapshot_data['event']
             
             await update.message.reply_text(f"""
-🔄 **Resuming Active Session**
+🔄 Resuming Active Session
 
-**Event:** "{event_data['title']}"
-**Session ID:** #{existing_session.id}
-**Status:** {existing_session.status.title()}
-**Teams:** {len(db_manager.get_teams(existing_session.id))} registered
+Event: "{event_data['title']}"
+Session ID: #{existing_session.id}
+Status: {existing_session.status.title()}
+Teams: {len(db_manager.get_teams(existing_session.id))} registered
 
 Use `/session_status` to see current progress.
 """)
@@ -780,18 +780,18 @@ Use `/session_status` to see current progress.
         # No existing session - need session ID or event ID
         if not args:
             await update.message.reply_text("""
-❌ **No Active Session**
+❌ No Active Session
 
 To start a new session, you need to provide either:
 • Session ID: `/session_start session:<session_id>`
 • Event ID: `/session_start event:<event_id>`
 
-**💡 How to get these:**
+💡 How to get these:
 1. Create a session with `/create_session <event_id>` in private chat
 2. Use the generated session ID here, or
 3. Use the event ID directly for quick start
 
-**Example:**
+Example:
 `/session_start event:123` - Start new session for event 123
 """)
             return
@@ -816,7 +816,7 @@ To start a new session, you need to provide either:
             
         else:
             await update.message.reply_text("""
-❌ **Invalid Format**
+❌ Invalid Format
 
 Use one of these formats:
 • `/session_start event:123` - Start from event ID
@@ -830,27 +830,27 @@ Use one of these formats:
         stages = event_version.snapshot_data['stages']
         
         message = f"""
-🎮 **Quest Session Started!**
+🎮 Quest Session Started!
 
-**🏛️ Event:** "{event_data['title']}"
-**📍 Location:** Vilnius, Lithuania
-**📊 Session ID:** #{session.id}
-**🎯 Stages:** {len(stages)} challenges ahead
-**🏆 Mode:** {event_data['mode'].title()}
+🏛️ Event: "{event_data['title']}"
+📍 Location: Vilnius, Lithuania
+📊 Session ID: #{session.id}
+🎯 Stages: {len(stages)} challenges ahead
+🏆 Mode: {event_data['mode'].title()}
 
-**📋 How to Play:**
+📋 How to Play:
 1. Type `join team [name]` to create/join a team
 2. Teams will receive challenges one by one  
 3. Submit answers to progress through stages
 4. Compete for the highest score!
 
-**📱 Team Commands:**
+📱 Team Commands:
 • `join team TeamName` - Join or create a team
 • `hint` - Request a hint (costs points)
 • `progress` - See your team's current status
 • `leaderboard` - View team rankings
 
-🚀 **Ready to explore Vilnius!**
+🚀 Ready to explore Vilnius!
 Teams can start joining now. The first stage will begin automatically.
 """
         
@@ -873,10 +873,10 @@ Teams can start joining now. The first stage will begin automatically.
         await update.message.reply_text(f"❌ Invalid ID format: {str(e)}")
     except Exception as e:
         await update.message.reply_text(f"""
-❌ **Error Starting Session**
+❌ Error Starting Session
 
 There was a problem starting the quest session.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """)
@@ -900,11 +900,11 @@ async def join_team_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     session = db_manager.get_session_by_chat(chat.id)
     if not session:
         await update.message.reply_text("""
-❌ **No Active Quest Session**
+❌ No Active Quest Session
 
 This group doesn't have an active quest session.
 
-**To start a quest:**
+To start a quest:
 • Ask admin to use `/start #quest_id`
 • Need Quest ID? Ask the quest creator
 """)
@@ -916,16 +916,16 @@ This group doesn't have an active quest session.
             chat_member = await context.bot.get_chat_member(chat.id, user.id)
             if chat_member.status in ['administrator', 'creator']:
                 await update.message.reply_text("""
-ℹ️ **Admin Notice**
+ℹ️ Admin Notice
 
 Group administrators are quest moderators and don't participate as players.
 
-**Your role:**
+Your role:
 • Monitor quest progress
 • Help resolve any issues
 • Manage session controls
 
-**Player participation:** Regular group members only
+Player participation: Regular group members only
 """)
                 return
         except Exception:
@@ -940,19 +940,19 @@ Group administrators are quest moderators and don't participate as players.
             member_count = len(team.members) if team and team.members else 0
             
             await update.message.reply_text(f"""
-🎯 **You're now registered as a player!**
+🎯 You're now registered as a player!
 
-**👤 Player:** {user.first_name}
-**📊 Session:** #{session.id}
-**👥 Total Players:** {member_count}
+👤 Player: {user.first_name}
+📊 Session: #{session.id}
+👥 Total Players: {member_count}
 
-**📱 Player Commands:**
+📱 Player Commands:
 • `/hint` - Request a hint (costs points)
 • `/progress` - See your current progress  
 • `/leaderboard` - View player rankings
 • `/status` - Check quest status
 
-**🚀 You're ready to play!**
+🚀 You're ready to play!
 Challenges will appear in this group chat.
 """)
             
@@ -964,28 +964,28 @@ Challenges will appear in this group chat.
                     current_stage = stages[session.current_stage_index]
                     # Send a reminder about current stage
                     await update.message.reply_text(f"""
-📝 **Current Challenge:**
+📝 Current Challenge:
 
-🎯 **Stage {current_stage['order_index']}: {current_stage['title']}**
+🎯 Stage {current_stage['order_index']}: {current_stage['title']}
 
 You can now participate! See the challenge above and submit your answer.
 """)
         else:
             await update.message.reply_text("""
-⚠️ **Already Registered**
+⚠️ Already Registered
 
 You're already registered as a player in this quest.
 
-**Status:** Ready to play
-**Current progress:** Check with `/progress`
+Status: Ready to play
+Current progress: Check with `/progress`
 """)
     
     except Exception as e:
         await update.message.reply_text(f"""
-❌ **Registration Error**
+❌ Registration Error
 
 There was a problem registering you as a player.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact an admin.
 """)
@@ -1001,27 +1001,27 @@ async def session_status_command(update: Update, context: ContextTypes.DEFAULT_T
     
     # TODO: Get real session data from database
     status_message = f"""
-📊 **Session Status**
+📊 Session Status
 
-**Quest:** Vilnius Adventure
-**Group:** {chat.title if chat.type != 'private' else 'Private Chat'}
-**Status:** 🟢 Running
+Quest: Vilnius Adventure
+Group: {chat.title if chat.type != 'private' else 'Private Chat'}
+Status: 🟢 Running
 
-**📈 Progress:**
+📈 Progress:
 • Current Stage: 2/5 - "Historical Hunt"
 • Completed: Welcome, Cathedral Square
 • Next: Uzupis Republic
 
-**👥 Team Stats:**
+👥 Team Stats:
 • Members: 4 active players
 • Score: 150 points
 • Hints used: 2/10
 
-**⏱️ Timing:**
+⏱️ Timing:
 • Started: 15 minutes ago
 • Stage deadline: 25 minutes remaining
 
-**🎯 Current Task:**
+🎯 Current Task:
 Find the angel statue in Uzupis and answer: "What year was the republic declared?"
 """
     
@@ -1073,11 +1073,11 @@ async def add_stage_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     context.user_data['stage_step'] = 'title'
     
     stage_message = f"""
-🏗️ **Adding Stage to Event #{event_id}**
+🏗️ Adding Stage to Event #{event_id}
 
 Let's create your stage step by step!
 
-**Step 1/9: Stage Title**
+Step 1/9: Stage Title
 Enter a short, descriptive title for this stage:
 (e.g., "Find the Cathedral", "Uzupis Mystery")
 """
@@ -1105,11 +1105,11 @@ async def edit_stage_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
     # TODO: Load stage from database
     
     message = f"""
-✏️ **Editing Stage #{stage_id} in Event #{event_id}**
+✏️ Editing Stage #{stage_id} in Event #{event_id}
 
-**Current Stage:** "Sample Stage Title"
+Current Stage: "Sample Stage Title"
 
-**What would you like to edit?**
+What would you like to edit?
 """
     
     keyboard = [
@@ -1161,17 +1161,17 @@ async def list_stages_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         
         if not stages:
             stages_text = f"""
-🏗️ **Stages for Event #{event_id}**
+🏗️ Stages for Event #{event_id}
 
-**Event:** "{event.title}"
-**Mode:** {event.mode.title()}
-**Status:** {event.status.title()} (0 stages)
+Event: "{event.title}"
+Mode: {event.mode.title()}
+Status: {event.status.title()} (0 stages)
 
-**📋 No stages created yet**
+📋 No stages created yet
 
 Ready to add your first stage?
 
-**💡 Stage Ideas for Vilnius:**
+💡 Stage Ideas for Vilnius:
 • Cathedral Square exploration
 • Uzupis Republic discovery
 • Gediminas Tower challenge
@@ -1252,10 +1252,10 @@ Status: {event.status.title()} ({len(stages)} stages)
         
     except Exception as e:
         await update.message.reply_text(f"""
-❌ **Error Loading Stages**
+❌ Error Loading Stages
 
 There was a problem loading stages for event #{event_id}.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """)
@@ -1281,19 +1281,19 @@ async def delete_stage_command(update: Update, context: ContextTypes.DEFAULT_TYP
     # TODO: Load stage details for confirmation
     
     message = f"""
-🗑️ **Delete Stage #{stage_id}**
+🗑️ Delete Stage #{stage_id}
 
-**⚠️ Warning:** This action cannot be undone!
+⚠️ Warning: This action cannot be undone!
 
-**Stage:** "Sample Stage Title"
-**Event:** Event #{event_id}
+Stage: "Sample Stage Title"
+Event: Event #{event_id}
 
 This will:
 • Remove the stage permanently
 • Renumber following stages
 • Update stage transitions
 
-**Are you sure?**
+Are you sure?
 """
     
     keyboard = [
@@ -1325,12 +1325,12 @@ async def duplicate_stage_command(update: Update, context: ContextTypes.DEFAULT_
     # TODO: Duplicate stage in database
     
     await update.message.reply_text(f"""
-📋 **Stage Duplicated Successfully!**
+📋 Stage Duplicated Successfully!
 
-**Original:** Stage #{stage_id}
-**Copy:** Stage #{stage_id + 1} "Sample Stage Title (Copy)"
+Original: Stage #{stage_id}
+Copy: Stage #{stage_id + 1} "Sample Stage Title (Copy)"
 
-**✅ Copied:**
+✅ Copied:
 • Title and narrative
 • Task and answers  
 • Hints and penalties
@@ -1363,51 +1363,51 @@ async def send_stage_to_team(bot, session, team, stage_data):
         
         # Build stage message
         stage_message = f"""
-🎯 **Stage {stage_data['order_index']}: {stage_data['title']}**
+🎯 Stage {stage_data['order_index']}: {stage_data['title']}
 
-📖 **Story:**
+📖 Story:
 {stage_data['narrative']}
 
-🎮 **Your Mission:**
+🎮 Your Mission:
 {stage_data.get('task_description', 'Complete the challenge described above')}
 
-**📊 Challenge Details:**
-• **Points:** {stage_data.get('base_points', 0)} base points
-• **Task Type:** {stage_data.get('task_type', 'auto').title()}
+📊 Challenge Details:
+• Points: {stage_data.get('base_points', 0)} base points
+• Task Type: {stage_data.get('task_type', 'auto').title()}
 """
 
         # Add timing information
         if time_limit:
-            stage_message += f"• **Time Limit:** {time_limit} minutes ⏰\n"
+            stage_message += f"• Time Limit: {time_limit} minutes ⏰\n"
         
         # Add hint information
         hints = stage_data.get('hints', [])
         if hints:
             hint_delay = stage_data.get('hint_delay_minutes', 5)
-            stage_message += f"• **Hints Available:** {len(hints)} (after {hint_delay} min)\n"
+            stage_message += f"• Hints Available: {len(hints)} (after {hint_delay} min)\n"
         
         # Add scoring details
         stage_message += f"""
-**💰 Scoring System:**
-• **Base Points:** {stage_data.get('base_points', 0)}
-• **Speed Bonus:** Up to 50% for quick answers ⚡
-• **Streak Bonus:** 20% per consecutive correct answer 🔥
-• **Hint Penalty:** -10% per hint used 💡
+💰 Scoring System:
+• Base Points: {stage_data.get('base_points', 0)}
+• Speed Bonus: Up to 50% for quick answers ⚡
+• Streak Bonus: 20% per consecutive correct answer 🔥
+• Hint Penalty: -10% per hint used 💡
 """
 
         if time_limit:
-            stage_message += f"• **Time Bonus:** Full bonus if completed under 5 minutes\n"
+            stage_message += f"• Time Bonus: Full bonus if completed under 5 minutes\n"
 
         stage_message += f"""
-**📝 How to Answer:**
+📝 How to Answer:
 Simply type your answer in this chat. The bot will automatically check it!
 
-**💡 Team Commands:**
+💡 Team Commands:
 • Type `hint` for a clue (costs points)
 • Type `progress` to see your stats
 • Type `leaderboard` to see rankings
 
-🚀 **Timer started!** Good luck {team.name}!
+🚀 Timer started! Good luck {team.name}!
 """
         
         keyboard = [
@@ -1433,7 +1433,7 @@ Simply type your answer in this chat. The bot will automatically check it!
                     await bot.send_photo(
                         chat_id=session.chat_id,
                         photo=file_id,
-                        caption=caption or f"📸 **Stage {stage_data['order_index']}: {stage_data['title']}**\n\n{stage_data['narrative'][:100]}{'...' if len(stage_data['narrative']) > 100 else ''}"
+                        caption=caption or f"📸 Stage {stage_data['order_index']}: {stage_data['title']}\n\n{stage_data['narrative'][:100]}{'...' if len(stage_data['narrative']) > 100 else ''}"
                     )
                     
                     # Send the full stage message separately
@@ -1481,11 +1481,11 @@ Simply type your answer in this chat. The bot will automatically check it!
                     await bot.send_message(
                         chat_id=session.chat_id,
                         text=f"""
-⏰ **Time Warning for {team.name}**
+⏰ Time Warning for {team.name}
 
-**{remaining:.1f} minutes remaining** for Stage {stage_index}!
+{remaining:.1f} minutes remaining for Stage {stage_index}!
 
-🎯 **{stage_data['title']}**
+🎯 {stage_data['title']}
 💡 Need a hint? Type `hint`
 """
                     )
@@ -1513,7 +1513,7 @@ async def admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         # Check if user is admin
         if not db_manager.is_admin(user_id):
             await update.message.reply_text("""
-❌ **Access Denied**
+❌ Access Denied
 
 You don't have administrator permissions.
 Contact a system administrator if you believe this is an error.
@@ -1524,17 +1524,17 @@ Contact a system administrator if you believe this is an error.
         analytics = db_manager.get_session_analytics()
         
         admin_panel = f"""
-🛡️ **Admin Control Panel**
+🛡️ Admin Control Panel
 
-**👑 Your Role:** {admin_role.title()}
-**🎮 System Status:**
+👑 Your Role: {admin_role.title()}
+🎮 System Status:
 • Total Sessions: {analytics['total_sessions']}
 • Active Sessions: {analytics['active_sessions']}
 • Total Teams: {analytics['total_teams']}
 • Total Attempts: {analytics['total_attempts']}
 • Completion Rate: {analytics['global_completion_rate']:.1%}
 
-**📋 Admin Commands:**
+📋 Admin Commands:
 • `/admin_sessions` - Manage active sessions
 • `/admin_teams` - Team management tools
 • `/admin_users` - User management and bans
@@ -1542,7 +1542,7 @@ Contact a system administrator if you believe this is an error.
 • `/admin_audit` - View audit logs
 • `/admin_analytics` - Detailed analytics
 
-**🚨 Quick Actions:**
+🚨 Quick Actions:
 """
         
         keyboard = [
@@ -1579,18 +1579,18 @@ async def admin_sessions_command(update: Update, context: ContextTypes.DEFAULT_T
         
         if not sessions:
             await update.message.reply_text("""
-📊 **Session Management**
+📊 Session Management
 
-🎮 **No active sessions found**
+🎮 No active sessions found
 
 All sessions have been completed or are inactive.
 """)
             return
         
         sessions_text = f"""
-🎮 **Session Management**
+🎮 Session Management
 
-**📊 Active Sessions ({len(sessions)}):**
+📊 Active Sessions ({len(sessions)}):
 
 """
         
@@ -1604,7 +1604,7 @@ All sessions have been completed or are inactive.
             status_emoji = "🟢" if session.status == 'running' else "🟡" if session.status == 'paused' else "🔴"
             
             sessions_text += f"""
-**{session.id}.** {status_emoji} **{event_title}**
+{session.id}. {status_emoji} {event_title}
    Status: {session.status.title()} • Teams: {teams_count}
    Chat: {session.chat_id} • Created: {session.created_at.strftime('%m-%d %H:%M')}
 
@@ -1647,10 +1647,10 @@ async def admin_teams_command(update: Update, context: ContextTypes.DEFAULT_TYPE
                 event_title = event_version.snapshot_data['event']['title']
                 
                 teams_text = f"""
-👥 **Team Management - Session #{session_id}**
+👥 Team Management - Session #{session_id}
 
-**Event:** {event_title}
-**Teams:** {len(teams)} registered
+Event: {event_title}
+Teams: {len(teams)} registered
 
 """
                 
@@ -1660,7 +1660,7 @@ async def admin_teams_command(update: Update, context: ContextTypes.DEFAULT_TYPE
                     status_emoji = "✅" if team.status == 'completed' else "🎯" if team.status == 'active' else "❌"
                     
                     teams_text += f"""
-**{team.name}** {status_emoji}
+{team.name} {status_emoji}
    Stage: {team.current_stage_index} • Score: {team.total_score}
    Members: {len(team.members) if team.members else 0} • Status: {team.status}
 
@@ -1682,7 +1682,7 @@ async def admin_teams_command(update: Update, context: ContextTypes.DEFAULT_TYPE
             sessions = db_manager.get_sessions()
             
             teams_text = f"""
-👥 **Team Management**
+👥 Team Management
 
 Select a session to manage its teams:
 
@@ -1696,7 +1696,7 @@ Select a session to manage its teams:
                 teams_count = len(db_manager.get_teams(session.id))
                 
                 teams_text += f"""
-**{session.id}.** {event_title}
+{session.id}. {event_title}
    Teams: {teams_count} • Status: {session.status}
 
 """
@@ -1726,15 +1726,15 @@ async def admin_users_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         
         if not args:
             await update.message.reply_text("""
-👤 **User Management**
+👤 User Management
 
-**Commands:**
+Commands:
 • `/admin_users ban <user_id> <reason>` - Ban user permanently
 • `/admin_users ban <user_id> <hours> <reason>` - Temporary ban
 • `/admin_users unban <user_id>` - Remove ban
 • `/admin_users check <user_id>` - Check user status
 
-**Examples:**
+Examples:
 • `/admin_users ban 123456789 spam` - Permanent ban
 • `/admin_users ban 123456789 24 harassment` - 24h ban
 • `/admin_users check 123456789` - Check status
@@ -1759,11 +1759,11 @@ async def admin_users_command(update: Update, context: ContextTypes.DEFAULT_TYPE
             if success:
                 duration_text = f" for {duration} hours" if duration else " permanently"
                 await update.message.reply_text(f"""
-✅ **User Banned**
+✅ User Banned
 
 User {target_user_id} has been banned{duration_text}.
-**Reason:** {reason}
-**Admin:** {update.effective_user.first_name}
+Reason: {reason}
+Admin: {update.effective_user.first_name}
 """)
             else:
                 await update.message.reply_text("❌ Failed to ban user")
@@ -1784,10 +1784,10 @@ User {target_user_id} has been banned{duration_text}.
             
             # Add to database (we'll need to modify this)
             await update.message.reply_text(f"""
-✅ **User Unbanned**
+✅ User Unbanned
 
 User {target_user_id} has been unbanned.
-**Admin:** {update.effective_user.first_name}
+Admin: {update.effective_user.first_name}
 """)
             
         elif action == 'check' and len(args) >= 2:
@@ -1796,18 +1796,18 @@ User {target_user_id} has been unbanned.
             
             if ban_status['banned']:
                 status_text = f"""
-👤 **User Status: {target_user_id}**
+👤 User Status: {target_user_id}
 
-🚫 **BANNED**
-• **Reason:** {ban_status['reason']}
-• **Banned At:** {ban_status['banned_at']}
-• **Expires:** {ban_status.get('expires_at', 'Never')}
+🚫 BANNED
+• Reason: {ban_status['reason']}
+• Banned At: {ban_status['banned_at']}
+• Expires: {ban_status.get('expires_at', 'Never')}
 """
             else:
                 status_text = f"""
-👤 **User Status: {target_user_id}**
+👤 User Status: {target_user_id}
 
-✅ **ACTIVE**
+✅ ACTIVE
 User is not banned and can participate normally.
 """
             
@@ -1836,19 +1836,19 @@ async def admin_roles_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         
         if not args:
             await update.message.reply_text("""
-👑 **Role Management**
+👑 Role Management
 
-**Commands:**
+Commands:
 • `/admin_roles add <user_id> <role>` - Add admin role
 • `/admin_roles remove <user_id>` - Remove admin role
 • `/admin_roles list` - List all admins
 
-**Roles:**
+Roles:
 • `moderator` - Basic moderation (default)
 • `admin` - Full admin access
 • `super_admin` - System administration
 
-**Examples:**
+Examples:
 • `/admin_roles add 123456789 moderator`
 • `/admin_roles remove 123456789`
 """)
@@ -1868,10 +1868,10 @@ async def admin_roles_command(update: Update, context: ContextTypes.DEFAULT_TYPE
             
             if success:
                 await update.message.reply_text(f"""
-✅ **Role Assigned**
+✅ Role Assigned
 
-User {target_user_id} has been granted **{role}** permissions.
-**Assigned by:** {update.effective_user.first_name}
+User {target_user_id} has been granted {role} permissions.
+Assigned by: {update.effective_user.first_name}
 """)
             else:
                 await update.message.reply_text("❌ User already has admin role or assignment failed")
@@ -1883,10 +1883,10 @@ User {target_user_id} has been granted **{role}** permissions.
             
             if success:
                 await update.message.reply_text(f"""
-✅ **Role Removed**
+✅ Role Removed
 
 Admin permissions removed from user {target_user_id}.
-**Removed by:** {update.effective_user.first_name}
+Removed by: {update.effective_user.first_name}
 """)
             else:
                 await update.message.reply_text("❌ Failed to remove role")
@@ -1909,14 +1909,14 @@ Admin permissions removed from user {target_user_id}.
             
             if current_admins:
                 admin_list = """
-👑 **Current Administrators**
+👑 Current Administrators
 
 """
                 for admin_id, role in current_admins.items():
                     role_emoji = "👑" if role == 'super_admin' else "🛡️" if role == 'admin' else "🔧"
-                    admin_list += f"{role_emoji} **{admin_id}** - {role.title()}\n"
+                    admin_list += f"{role_emoji} {admin_id} - {role.title()}\n"
             else:
-                admin_list = "👑 **No administrators found**"
+                admin_list = "👑 No administrators found"
             
             await update.message.reply_text(admin_list)
         
@@ -1945,16 +1945,16 @@ async def admin_audit_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         
         if not actions:
             await update.message.reply_text("""
-📜 **Audit Log**
+📜 Audit Log
 
-🔍 **No admin actions found**
+🔍 No admin actions found
 
 The audit log is empty or no admin actions have been performed recently.
 """)
             return
         
         audit_text = f"""
-📜 **Audit Log** (Last 20 actions)
+📜 Audit Log (Last 20 actions)
 
 """
         
@@ -1970,7 +1970,7 @@ The audit log is empty or no admin actions have been performed recently.
             }.get(action.action, '📝')
             
             audit_text += f"""
-{action_emoji} **{action.action.replace('_', ' ').title()}**
+{action_emoji} {action.action.replace('_', ' ').title()}
    Admin: {action.user_id} • Target: {action.target_type} #{action.target_id}
    Time: {action.timestamp.strftime('%m-%d %H:%M')}
    
@@ -2014,9 +2014,9 @@ async def admin_analytics_command(update: Update, context: ContextTypes.DEFAULT_
         if session_id:
             # Session-specific analytics
             analytics_text = f"""
-📊 **Session Analytics - #{session_id}**
+📊 Session Analytics - #{session_id}
 
-**📈 Performance Metrics:**
+📈 Performance Metrics:
 • Teams: {analytics['teams_count']}
 • Total Attempts: {analytics['total_attempts']}
 • Correct Attempts: {analytics['correct_attempts']}
@@ -2024,21 +2024,21 @@ async def admin_analytics_command(update: Update, context: ContextTypes.DEFAULT_
 • Average Score: {analytics['average_score']:.1f}
 • Completion Rate: {analytics['completion_rate']:.1%}
 
-**🎯 Status:** {analytics['status'].title()}
+🎯 Status: {analytics['status'].title()}
 """
         else:
             # Global analytics
             analytics_text = f"""
-📊 **Global System Analytics**
+📊 Global System Analytics
 
-**📈 System Overview:**
+📈 System Overview:
 • Total Sessions: {analytics['total_sessions']}
 • Active Sessions: {analytics['active_sessions']}
 • Total Teams: {analytics['total_teams']}
 • Total Attempts: {analytics['total_attempts']}
 • Global Completion Rate: {analytics['global_completion_rate']:.1%}
 
-**💡 System Health:** {'🟢 Healthy' if analytics['active_sessions'] > 0 else '🟡 Quiet'}
+💡 System Health: {'🟢 Healthy' if analytics['active_sessions'] > 0 else '🟡 Quiet'}
 """
         
         keyboard = []
@@ -2113,46 +2113,46 @@ async def analytics_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             scope_text = "Global System"
         
         analytics_message = f"""
-📊 **Analytics Dashboard - {scope_text}**
+📊 Analytics Dashboard - {scope_text}
 
-**📈 Overview:**
-• **Sessions:** {analytics['overview']['total_sessions']}
-• **Teams:** {analytics['overview']['total_teams']} ({analytics['overview']['active_teams']} active)
-• **Completed:** {analytics['overview']['completed_teams']} ({analytics['overview']['completion_rate']:.1%})
-• **Attempts:** {analytics['overview']['total_attempts']} ({analytics['overview']['overall_accuracy']:.1%} accuracy)
+📈 Overview:
+• Sessions: {analytics['overview']['total_sessions']}
+• Teams: {analytics['overview']['total_teams']} ({analytics['overview']['active_teams']} active)
+• Completed: {analytics['overview']['completed_teams']} ({analytics['overview']['completion_rate']:.1%})
+• Attempts: {analytics['overview']['total_attempts']} ({analytics['overview']['overall_accuracy']:.1%} accuracy)
 
-**🏆 Performance Metrics:**
-• **Score Range:** {analytics['performance']['lowest_score']:.0f} - {analytics['performance']['highest_score']:.0f}
-• **Average Score:** {analytics['performance']['average_score']:.1f}
-• **Average Accuracy:** {analytics['performance']['average_accuracy']:.1%}
-• **Completion Time:** {analytics['performance']['average_completion_time']:.1f} min avg
+🏆 Performance Metrics:
+• Score Range: {analytics['performance']['lowest_score']:.0f} - {analytics['performance']['highest_score']:.0f}
+• Average Score: {analytics['performance']['average_score']:.1f}
+• Average Accuracy: {analytics['performance']['average_accuracy']:.1%}
+• Completion Time: {analytics['performance']['average_completion_time']:.1f} min avg
 """
 
         if analytics['performance']['fastest_completion'] > 0:
-            analytics_message += f"• **Fastest Completion:** {analytics['performance']['fastest_completion']:.1f} min ⚡\n"
+            analytics_message += f"• Fastest Completion: {analytics['performance']['fastest_completion']:.1f} min ⚡\n"
 
         analytics_message += f"""
-**📱 Engagement:**
-• **Activity:** {analytics['engagement']['attempts_today']} today, {analytics['engagement']['attempts_this_week']} this week
-• **Avg Attempts/Team:** {analytics['engagement']['average_attempts_per_team']:.1f}
-• **Retention Rate:** {analytics['engagement']['retention_rate']:.1%}
+📱 Engagement:
+• Activity: {analytics['engagement']['attempts_today']} today, {analytics['engagement']['attempts_this_week']} this week
+• Avg Attempts/Team: {analytics['engagement']['average_attempts_per_team']:.1f}
+• Retention Rate: {analytics['engagement']['retention_rate']:.1%}
 """
 
         if analytics['engagement']['peak_activity_hour'] is not None:
-            analytics_message += f"• **Peak Hour:** {analytics['engagement']['peak_activity_hour']}:00\n"
+            analytics_message += f"• Peak Hour: {analytics['engagement']['peak_activity_hour']}:00\n"
 
         # Add quality metrics for detailed view
         if is_admin or session_id or event_id:
             analytics_message += f"""
-**🎯 Quality Metrics:**
-• **Hint Usage Rate:** {analytics['quality_metrics']['hint_usage_rate']:.1%}
-• **User Satisfaction:** {analytics['quality_metrics']['user_satisfaction_score']:.1f}/100
+🎯 Quality Metrics:
+• Hint Usage Rate: {analytics['quality_metrics']['hint_usage_rate']:.1%}
+• User Satisfaction: {analytics['quality_metrics']['user_satisfaction_score']:.1f}/100
 """
 
             # Add stage difficulty breakdown
             stage_diff = analytics['quality_metrics']['stage_difficulty_distribution']
             if stage_diff:
-                analytics_message += "\n**📊 Stage Difficulty:**\n"
+                analytics_message += "\n📊 Stage Difficulty:\n"
                 for stage, data in sorted(stage_diff.items()):
                     difficulty_emoji = {"Easy": "🟢", "Medium": "🟡", "Hard": "🟠", "Very Hard": "🔴"}
                     emoji = difficulty_emoji.get(data['difficulty'], "⚪")
@@ -2221,9 +2221,9 @@ async def leaderboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         
         if not leaderboard_data:
             await update.message.reply_text("""
-🏆 **Leaderboard**
+🏆 Leaderboard
 
-📊 **No teams found**
+📊 No teams found
 
 • No teams have participated yet
 • Use `/leaderboard session:<id>` for specific session
@@ -2244,8 +2244,8 @@ async def leaderboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         scope_text = f"Session #{session_id}" if session_id else "Global"
         
         leaderboard_message = f"""
-🏆 **{category_name} Leaderboard**
-📊 **Scope:** {scope_text}
+🏆 {category_name} Leaderboard
+📊 Scope: {scope_text}
 
 """
         
@@ -2283,7 +2283,7 @@ async def leaderboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE
             members_text = f" ({team['members_count']} members)" if team['members_count'] > 1 else ""
             
             leaderboard_message += f"""
-{position} **{team['team_name']}** {status_emoji}
+{position} {team['team_name']} {status_emoji}
    {value} • Stage {team['current_stage']}{members_text}
 
 """
@@ -2301,7 +2301,7 @@ async def leaderboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE
             'efficiency': "🧠 Accuracy per hint used"
         }
         
-        leaderboard_message += f"\n\n📋 **{category_name}:** {explanations.get(category, '')}"
+        leaderboard_message += f"\n\n📋 {category_name}: {explanations.get(category, '')}"
         
         # Add navigation buttons
         keyboard = []
@@ -2351,20 +2351,20 @@ async def export_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         
         if not args:
             await update.message.reply_text("""
-📊 **Data Export**
+📊 Data Export
 
-**Available formats:**
+Available formats:
 • `/export session:<id>` - Export session data
 • `/export event:<id>` - Export event data (coming soon)
 
-**Export includes:**
+Export includes:
 • Team performance data
 • Attempt history
 • Hint usage statistics
 • Scoring details
 • Timeline data
 
-**Note:** Data exports are available to event creators and administrators.
+Note: Data exports are available to event creators and administrators.
 """)
             return
         
@@ -2388,23 +2388,23 @@ async def export_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             attempts_count = len(export_data['attempts'])
             
             export_summary = f"""
-📤 **Data Export Complete**
+📤 Data Export Complete
 
-**📊 Session #{session_id} Export:**
-• **Status:** {session_info['status'].title()}
-• **Teams:** {teams_count}
-• **Attempts:** {attempts_count}
-• **Hints Used:** {len(export_data['hints'])}
-• **Format:** {format_type.upper()}
+📊 Session #{session_id} Export:
+• Status: {session_info['status'].title()}
+• Teams: {teams_count}
+• Attempts: {attempts_count}
+• Hints Used: {len(export_data['hints'])}
+• Format: {format_type.upper()}
 
-**📋 Export Contents:**
+📋 Export Contents:
 • Session configuration and timeline
 • Team rosters and performance metrics
 • Complete attempt history with timestamps
 • Hint usage patterns
 • Scoring breakdown and analytics
 
-**🔗 Data Size:** {len(str(export_data))} characters
+🔗 Data Size: {len(str(export_data))} characters
 
 The exported data contains comprehensive analytics suitable for external analysis tools.
 """
@@ -2427,7 +2427,7 @@ The exported data contains comprehensive analytics suitable for external analysi
             }
             
             await update.message.reply_text(f"""
-📋 **Data Structure Preview:**
+📋 Data Structure Preview:
 
 ```json
 {str(snippet)[:500]}...

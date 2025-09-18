@@ -442,19 +442,19 @@ Current Settings:
 async def show_session_creator(query, event_id: str) -> None:
     """Show session creation interface."""
     session_message = f"""
-🎮 **Create Session for Event #{event_id}**
+🎮 Create Session for Event #{event_id}
 
-**Event:** Mystery of Old Town
-**Stages:** 3 ready
-**Status:** Published ✅
+Event: Mystery of Old Town
+Stages: 3 ready
+Status: Published ✅
 
-**📋 Session Setup:**
+📋 Session Setup:
 1. Add me to your Telegram group
 2. Make me an admin in the group  
 3. Choose session settings below
 4. Start when ready!
 
-**⚙️ Session Settings:**
+⚙️ Session Settings:
 """
     
     keyboard = [
@@ -495,7 +495,7 @@ async def handle_publish_confirmation_callback(update: Update, context: ContextT
         if not validation['valid']:
             error_list = '\n'.join(validation['errors'])
             await query.edit_message_text(f"""
-❌ **Cannot Publish Event**
+❌ Cannot Publish Event
 
 The following issues must be fixed first:
 
@@ -509,25 +509,25 @@ Use `/list_stages {event_id}` to fix these issues.
         event_version = db_manager.create_event_version(event_id)
         
         success_message = f"""
-🎉 **Quest Published Successfully!**
+🎉 Quest Published Successfully!
 
-**📤 Quest Details:**
-• **Quest ID:** #{event_id} 
-• **Title:** "{event.title}"
-• **Version:** v{event_version.version}
-• **Status:** Published & Ready
-• **Stages:** {validation['stage_count']} configured
+📤 Quest Details:
+• Quest ID: #{event_id} 
+• Title: "{event.title}"
+• Version: v{event_version.version}
+• Status: Published & Ready
+• Stages: {validation['stage_count']} configured
 
-**🚀 How to Start in Groups:**
-1. **Add bot to your group** as admin
-2. **Use this command in the group:**
+🚀 How to Start in Groups:
+1. Add bot to your group as admin
+2. Use this command in the group:
    `/start #{event_id}`
-3. **Quest starts automatically!**
+3. Quest starts automatically!
 
-**📋 Share with Players:**
+📋 Share with Players:
 "Join our group and we'll start Quest #{event_id}!"
 
-**✅ Your quest is now live and ready!**
+✅ Your quest is now live and ready!
 Groups can start playing immediately with the Quest ID above.
 """
         
@@ -542,10 +542,10 @@ Groups can start playing immediately with the Quest ID above.
         
     except Exception as e:
         await query.edit_message_text(f"""
-❌ **Publishing Failed**
+❌ Publishing Failed
 
 There was an error publishing your event.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """)
@@ -563,11 +563,11 @@ async def handle_add_stage_callback(update: Update, context: ContextTypes.DEFAUL
     context.user_data['stage_step'] = 'title'
     
     message = f"""
-🏗️ **Adding Stage to Event #{event_id}**
+🏗️ Adding Stage to Event #{event_id}
 
 Let's create your stage step by step!
 
-**Step 1/6: Stage Title**
+Step 1/6: Stage Title
 Enter a short, descriptive title for this stage:
 (e.g., "Find the Cathedral", "Uzupis Mystery")
 """
@@ -599,16 +599,16 @@ async def handle_publish_event_callback(update: Update, context: ContextTypes.DE
         # Check if already published
         if event.status == 'published':
             await query.edit_message_text(f"""
-✅ **Event Already Published**
+✅ Event Already Published
 
 Event "{event.title}" is already published and locked.
 
-**Current Status:**
+Current Status:
 • Status: Published
 • Content: Locked for editing
 • Sessions: Can be created
 
-**Actions Available:**
+Actions Available:
 • Create sessions for groups
 • View event details
 • Create new events
@@ -634,27 +634,27 @@ Event "{event.title}" is already published and locked.
         status_emoji = "✅" if validation['valid'] else "❌"
         
         message = f"""
-📤 **Publish Event #{event_id}**
+📤 Publish Event #{event_id}
 
-**Event:** "{event.title}"
-**Mode:** {event.mode.title()}
-**Status:** Draft → Publishing
+Event: "{event.title}"
+Mode: {event.mode.title()}
+Status: Draft → Publishing
 
-**📋 Pre-publish Checklist:**
+📋 Pre-publish Checklist:
 {chr(10).join(checklist_items)}
 
-**Publishing will:**
+Publishing will:
 • Lock the event content (no more edits)
 • Create immutable version snapshot  
 • Enable session creation
 • Make event reusable across groups
 
-{status_emoji} **Ready to publish?**
+{status_emoji} Ready to publish?
 """
         
         # Add validation errors if any
         if validation['errors']:
-            message += f"\n\n❌ **Issues to fix:**\n"
+            message += f"\n\n❌ Issues to fix:\n"
             for error in validation['errors']:
                 message += f"• {error}\n"
             
@@ -674,10 +674,10 @@ Event "{event.title}" is already published and locked.
         
     except Exception as e:
         await query.edit_message_text(f"""
-❌ **Error Checking Event**
+❌ Error Checking Event
 
 There was a problem accessing event #{event_id}.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """,
@@ -723,28 +723,28 @@ async def handle_session_creation_callback(update: Update, context: ContextTypes
         session = db_manager.create_session_from_event(event_id, 0, user_id)  # chat_id=0 for now
         
         success_message = f"""
-🎉 **Session Created Successfully!**
+🎉 Session Created Successfully!
 
-**📊 Session Details:**
-• **Session ID:** #{session.id}
-• **Event:** "{event.title}"
-• **Code:** `{session.session_code}`
-• **Status:** Ready to start
+📊 Session Details:
+• Session ID: #{session.id}
+• Event: "{event.title}"
+• Code: `{session.session_code}`
+• Status: Ready to start
 
-**🚀 Next Steps:**
+🚀 Next Steps:
 1. Add me to your group chat as admin
 2. Use this command in the group:
    `/session_start session:{session.id}`
 
-**Alternative Quick Start:**
+Alternative Quick Start:
 Use `/session_start event:{event_id}` directly in your group
 
-**⚙️ Session Settings:**
+⚙️ Session Settings:
 • Max Teams: {session.settings.get('max_teams', 10)}
 • Hint Delay: {session.settings.get('hint_delay_minutes', 5)} minutes
 • Auto Progress: {'Yes' if session.settings.get('auto_progress', True) else 'No'}
 
-**Ready for adventure! 🏛️**
+Ready for adventure! 🏛️
 """
         
         keyboard = [
@@ -758,10 +758,10 @@ Use `/session_start event:{event_id}` directly in your group
         
     except Exception as e:
         await query.edit_message_text(f"""
-❌ **Session Creation Failed**
+❌ Session Creation Failed
 
 There was an error creating the session.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """)
@@ -792,18 +792,18 @@ async def handle_session_status_callback(update: Update, context: ContextTypes.D
         completed_teams = [t for t in teams if t.status == 'completed']
         
         status_message = f"""
-📊 **Session Status Report**
+📊 Session Status Report
 
-**🎮 Event:** "{event_data['title']}"
-**📊 Session:** #{session.id} • {session.status.title()}
-**🕐 Started:** {session.started_at.strftime('%H:%M') if session.started_at else 'Not started'}
+🎮 Event: "{event_data['title']}"
+📊 Session: #{session.id} • {session.status.title()}
+🕐 Started: {session.started_at.strftime('%H:%M') if session.started_at else 'Not started'}
 
-**👥 Team Statistics:**
-• **Total Teams:** {len(teams)}
-• **Active:** {len(active_teams)}
-• **Completed:** {len(completed_teams)}
+👥 Team Statistics:
+• Total Teams: {len(teams)}
+• Active: {len(active_teams)}
+• Completed: {len(completed_teams)}
 
-**🏆 Top 3 Teams:**
+🏆 Top 3 Teams:
 """
         
         # Add leaderboard
@@ -811,7 +811,7 @@ async def handle_session_status_callback(update: Update, context: ContextTypes.D
         for i, team in enumerate(teams[:3], 1):
             emoji = "🥇" if i == 1 else "🥈" if i == 2 else "🥉"
             status_emoji = "✅" if team.status == 'completed' else "🎯"
-            status_message += f"\n{emoji} **{team.name}** {status_emoji} - {team.total_score} pts"
+            status_message += f"\n{emoji} {team.name} {status_emoji} - {team.total_score} pts"
         
         if not teams:
             status_message += "\nNo teams have joined yet."
@@ -853,7 +853,7 @@ async def handle_session_pause_callback(update: Update, context: ContextTypes.DE
         
         if success:
             await query.edit_message_text(f"""
-⏸️ **Session Paused**
+⏸️ Session Paused
 
 Session #{session_id} has been paused successfully.
 
@@ -861,7 +861,7 @@ Session #{session_id} has been paused successfully.
 • Progress is saved
 • You can resume anytime
 
-**Resume with:** `/session_start session:{session_id}`
+Resume with: `/session_start session:{session_id}`
 """)
         else:
             await query.edit_message_text("❌ Could not pause session")
@@ -878,14 +878,14 @@ async def handle_session_end_callback(update: Update, context: ContextTypes.DEFA
     
     # Confirm end session
     confirm_message = f"""
-🏁 **End Session #{session_id}?**
+🏁 End Session #{session_id}?
 
-⚠️ **Warning:** This will permanently end the session:
+⚠️ Warning: This will permanently end the session:
 • Teams can no longer participate
 • Progress will be saved but session cannot be resumed
 • Final scores will be recorded
 
-**Are you sure?**
+Are you sure?
 """
     
     keyboard = [
@@ -924,25 +924,25 @@ async def handle_analytics_callback(update: Update, context: ContextTypes.DEFAUL
                 scope_text = "Global System"
             
             analytics_message = f"""
-📊 **Analytics Dashboard - {scope_text}**
+📊 Analytics Dashboard - {scope_text}
 
-**📈 Overview:**
-• **Sessions:** {analytics['overview']['total_sessions']}
-• **Teams:** {analytics['overview']['total_teams']} ({analytics['overview']['active_teams']} active)
-• **Completed:** {analytics['overview']['completed_teams']} ({analytics['overview']['completion_rate']:.1%})
-• **Attempts:** {analytics['overview']['total_attempts']} ({analytics['overview']['overall_accuracy']:.1%} accuracy)
+📈 Overview:
+• Sessions: {analytics['overview']['total_sessions']}
+• Teams: {analytics['overview']['total_teams']} ({analytics['overview']['active_teams']} active)
+• Completed: {analytics['overview']['completed_teams']} ({analytics['overview']['completion_rate']:.1%})
+• Attempts: {analytics['overview']['total_attempts']} ({analytics['overview']['overall_accuracy']:.1%} accuracy)
 
-**🏆 Performance:**
-• **Average Score:** {analytics['performance']['average_score']:.1f}
-• **Average Accuracy:** {analytics['performance']['average_accuracy']:.1%}
-• **Avg Completion:** {analytics['performance']['average_completion_time']:.1f} min
+🏆 Performance:
+• Average Score: {analytics['performance']['average_score']:.1f}
+• Average Accuracy: {analytics['performance']['average_accuracy']:.1%}
+• Avg Completion: {analytics['performance']['average_completion_time']:.1f} min
 
-**📱 Engagement:**
-• **Today:** {analytics['engagement']['attempts_today']} attempts
-• **This Week:** {analytics['engagement']['attempts_this_week']} attempts
-• **Retention:** {analytics['engagement']['retention_rate']:.1%}
+📱 Engagement:
+• Today: {analytics['engagement']['attempts_today']} attempts
+• This Week: {analytics['engagement']['attempts_this_week']} attempts
+• Retention: {analytics['engagement']['retention_rate']:.1%}
 
-🔄 **Updated:** {__import__('datetime').datetime.now().strftime('%H:%M:%S')}
+🔄 Updated: {__import__('datetime').datetime.now().strftime('%H:%M:%S')}
 """
             
             # Add action buttons
@@ -963,7 +963,7 @@ async def handle_analytics_callback(update: Update, context: ContextTypes.DEFAUL
                 await query.edit_message_text("📊 No sessions found")
                 return
             
-            session_message = "📊 **Select Session for Analytics:**\n\n"
+            session_message = "📊 Select Session for Analytics:\n\n"
             keyboard = []
             
             for session in sessions:
@@ -1011,16 +1011,16 @@ async def handle_leaderboard_callback(update: Update, context: ContextTypes.DEFA
             
             scope_text = f"Session #{session_id}" if session_id else "Global"
             menu_message = f"""
-🏆 **Leaderboard Categories**
-📊 **Scope:** {scope_text}
+🏆 Leaderboard Categories
+📊 Scope: {scope_text}
 
 Choose a ranking category:
 
-💰 **Score** - Total points earned
-🎯 **Accuracy** - Percentage of correct answers
-⚡ **Speed** - Fastest completion times
-🔥 **Streak** - Consecutive correct answers
-🧠 **Efficiency** - Accuracy per hint ratio
+💰 Score - Total points earned
+🎯 Accuracy - Percentage of correct answers
+⚡ Speed - Fastest completion times
+🔥 Streak - Consecutive correct answers
+🧠 Efficiency - Accuracy per hint ratio
 """
             
             reply_markup = InlineKeyboardMarkup(keyboard)
@@ -1049,8 +1049,8 @@ Choose a ranking category:
         scope_text = f"Session #{session_id}" if session_id else "Global"
         
         leaderboard_message = f"""
-🏆 **{category_name} Leaderboard**
-📊 **Scope:** {scope_text}
+🏆 {category_name} Leaderboard
+📊 Scope: {scope_text}
 
 """
         
@@ -1073,7 +1073,7 @@ Choose a ranking category:
             else:
                 value = f"{team['total_score']} pts"
             
-            leaderboard_message += f"{position} **{team['team_name']}** {status_emoji} - {value}\n"
+            leaderboard_message += f"{position} {team['team_name']} {status_emoji} - {value}\n"
         
         if len(leaderboard_data) > 8:
             leaderboard_message += f"\n... and {len(leaderboard_data) - 8} more teams"
@@ -1124,18 +1124,18 @@ async def handle_export_callback(update: Update, context: ContextTypes.DEFAULT_T
             scope_id = int(parts[2]) if len(parts) > 2 and parts[2] != '0' else None
             
             export_message = f"""
-📤 **Data Export Options**
+📤 Data Export Options
 
-**Available Exports:**
+Available Exports:
 • Session performance data
 • Team analytics & statistics
 • Complete attempt history
 • Scoring breakdowns
 • Engagement metrics
 
-**Formats:** JSON (structured data)
+Formats: JSON (structured data)
 
-**Note:** Exports include comprehensive analytics suitable for external analysis tools.
+Note: Exports include comprehensive analytics suitable for external analysis tools.
 """
             
             keyboard = []
@@ -1180,22 +1180,22 @@ async def handle_export_callback(update: Update, context: ContextTypes.DEFAULT_T
             attempts_count = len(export_data['attempts'])
             
             export_summary = f"""
-📤 **Export Complete**
+📤 Export Complete
 
-**📊 Session #{session_id}:**
-• **Status:** {session_info['status'].title()}
-• **Teams:** {teams_count}
-• **Attempts:** {attempts_count}
-• **Hints Used:** {len(export_data['hints'])}
+📊 Session #{session_id}:
+• Status: {session_info['status'].title()}
+• Teams: {teams_count}
+• Attempts: {attempts_count}
+• Hints Used: {len(export_data['hints'])}
 
-**📋 Data Categories:**
+📋 Data Categories:
 ✅ Session configuration
 ✅ Team rosters & performance
 ✅ Complete attempt history
 ✅ Hint usage patterns
 ✅ Detailed scoring data
 
-**📊 Analytics Ready**
+📊 Analytics Ready
 Data exported in structured JSON format suitable for analysis tools.
 
 *Note: In production, this would provide a download link.*
@@ -1249,19 +1249,19 @@ async def handle_delete_event_callback(update: Update, context: ContextTypes.DEF
         
         warning_text = ""
         if active_sessions:
-            warning_text = f"\n⚠️ **WARNING:** This event has {len(active_sessions)} active session(s). Deleting will end them!"
+            warning_text = f"\n⚠️ WARNING: This event has {len(active_sessions)} active session(s). Deleting will end them!"
         
         confirm_message = f"""
-🗑️ **Delete Event #{event_id}?**
+🗑️ Delete Event #{event_id}?
 
-**Event:** "{event.title}"
-**Status:** {event.status.title()}
-**Stages:** {len(db_manager.get_stages(event_id))}
+Event: "{event.title}"
+Status: {event.status.title()}
+Stages: {len(db_manager.get_stages(event_id))}
 {warning_text}
 
-**⚠️ This action cannot be undone!**
+⚠️ This action cannot be undone!
 
-**Are you sure you want to delete this event?**
+Are you sure you want to delete this event?
 """
         
         keyboard = [
@@ -1303,17 +1303,17 @@ async def handle_confirm_delete_callback(update: Update, context: ContextTypes.D
         
         if success:
             success_message = f"""
-✅ **Event Deleted Successfully**
+✅ Event Deleted Successfully
 
-**Event:** "{event.title}" has been permanently deleted.
+Event: "{event.title}" has been permanently deleted.
 
-**🗑️ Removed:**
+🗑️ Removed:
 • Event configuration
 • All stages and content
 • Associated sessions (if any)
 • Progress data
 
-**📋 Your remaining events:**
+📋 Your remaining events:
 Use /list_events to see your other quests.
 """
             
@@ -1352,12 +1352,12 @@ async def handle_edit_event_info_callback(update: Update, context: ContextTypes.
             return
         
         edit_message = f"""
-📝 **Editing Event #{event_id}**
+📝 Editing Event #{event_id}
 
-**Current Title:** "{event.title}"
-**Current Description:** "{event.description}"
+Current Title: "{event.title}"
+Current Description: "{event.description}"
 
-**Step 1/2: New Title**
+Step 1/2: New Title
 Please enter the new title for your event:
 (Send 'skip' to keep current title)
 """
@@ -1386,12 +1386,12 @@ async def handle_event_stages_callback(update: Update, context: ContextTypes.DEF
         stages = db_manager.get_stages(event_id)
         
         stages_message = f"""
-🏗️ **Manage Stages - Event #{event_id}**
+🏗️ Manage Stages - Event #{event_id}
 
-**Event:** "{event.title}"
-**Total Stages:** {len(stages)}
+Event: "{event.title}"
+Total Stages: {len(stages)}
 
-**📋 Current Stages:**
+📋 Current Stages:
 """
         
         # Build keyboard with individual stage edit buttons
@@ -1399,14 +1399,14 @@ async def handle_event_stages_callback(update: Update, context: ContextTypes.DEF
         
         if stages:
             for i, stage in enumerate(stages, 1):
-                stages_message += f"\n{i}. **{stage.title}**"
+                stages_message += f"\n{i}. {stage.title}"
                 stages_message += f"\n   📖 {stage.narrative[:50] + '...' if stage.narrative and len(stage.narrative) > 50 else stage.narrative or 'No description'}"
                 stages_message += f"\n   🎯 {stage.base_points or 50} points • Type: {stage.task_type or 'text'}"
                 
                 # Add edit button for each stage
                 stage_buttons.append([InlineKeyboardButton(f"✏️ Edit Stage {i}", callback_data=f'edit_stage_{event_id}_{stage.id}')])
         
-            stages_message += f"\n\n**🔧 Stage Actions:**"
+            stages_message += f"\n\n🔧 Stage Actions:"
         else:
             stages_message += "\nNo stages configured yet."
         
@@ -1455,33 +1455,33 @@ async def handle_reorder_stages_callback(update: Update, context: ContextTypes.D
         
         if len(stages) < 2:
             await query.edit_message_text(f"""
-🔄 **Stage Reordering**
+🔄 Stage Reordering
 
-❌ **Cannot reorder stages**
+❌ Cannot reorder stages
 
 You need at least 2 stages to reorder them. This event currently has {len(stages)} stage(s).
 
-**Add more stages first:**
+Add more stages first:
 • Use `/add_stage {event_id}` to add stages
 • Come back here when you have multiple stages
 
-**💡 Tip:** Plan your quest flow before adding stages for better organization.
+💡 Tip: Plan your quest flow before adding stages for better organization.
 """)
             return
         
         reorder_message = f"""
-🔄 **Reorder Stages - Event #{event_id}**
+🔄 Reorder Stages - Event #{event_id}
 
-**Event:** "{event.title}"
-**Current Stage Order:**
+Event: "{event.title}"
+Current Stage Order:
 
 """
         
         for i, stage in enumerate(stages, 1):
-            reorder_message += f"**{i}.** {stage.title}\n"
+            reorder_message += f"{i}. {stage.title}\n"
             reorder_message += f"    📖 {stage.narrative[:50] + '...' if stage.narrative and len(stage.narrative) > 50 else stage.narrative or 'No description'}\n\n"
         
-        reorder_message += "**🎯 Use ⬆️⬇️ buttons to reorder stages:**\n\n"
+        reorder_message += "🎯 Use ⬆️⬇️ buttons to reorder stages:\n\n"
         
         keyboard = []
         
@@ -1539,12 +1539,12 @@ async def handle_edit_stages_callback(update: Update, context: ContextTypes.DEFA
         stages = db_manager.get_stages(event_id)
         
         edit_message = f"""
-📝 **Edit Stages - Event #{event_id}**
+📝 Edit Stages - Event #{event_id}
 
-**Event:** "{event.title}"
-**Total Stages:** {len(stages)}
+Event: "{event.title}"
+Total Stages: {len(stages)}
 
-**Choose which stage to edit:**
+Choose which stage to edit:
 """
         
         keyboard = []
@@ -1605,35 +1605,35 @@ async def handle_edit_single_stage_callback(update: Update, context: ContextType
             hints_preview += f' (+{len(hints)-2} more)'
         
         edit_message = f"""
-✏️ **Edit Stage #{stage_id}**
+✏️ Edit Stage #{stage_id}
 
-**Event:** "{event.title if event else 'Unknown'}"
-**Stage:** "{stage.title}"
+Event: "{event.title if event else 'Unknown'}"
+Stage: "{stage.title}"
 
-**📋 Current Configuration - Click to Edit:**
+📋 Current Configuration - Click to Edit:
 
-**1.** 📝 **Title:** {stage.title}
+1. 📝 Title: {stage.title}
 
-**2.** 📍 **Location & Description:**
+2. 📍 Location & Description:
 {location_preview}
 
-**3.** ❓ **Question/Task:** {('Set' if (stage.correct_answers or (stage.narrative and stage.narrative.strip())) else 'Not set')}
+3. ❓ Question/Task: {('Set' if (stage.correct_answers or (stage.narrative and stage.narrative.strip())) else 'Not set')}
 
-**4.** 🎮 **Task Type:** {stage.task_type or 'Not set'}
+4. 🎮 Task Type: {stage.task_type or 'Not set'}
 
-**5.** ✅ **Correct Answers ({len(stage.correct_answers) if stage.correct_answers else 0}):**
+5. ✅ Correct Answers ({len(stage.correct_answers) if stage.correct_answers else 0}):
 {answers_preview}
 
-**6.** 🏆 **Points:** {stage.base_points or 0}
+6. 🏆 Points: {stage.base_points or 0}
 
-**7.** 💡 **Hints ({len(hints)}):**
+7. 💡 Hints ({len(hints)}):
 {hints_preview}
 
-**8.** ⏱️ **Timer:** {stage.time_limit or 'No limit'} {'minutes' if stage.time_limit else ''}
+8. ⏱️ Timer: {stage.time_limit or 'No limit'} {'minutes' if stage.time_limit else ''}
 
-**9.** 📸 **Images:** {len(images)} attached
+9. 📸 Images: {len(images)} attached
 
-**Choose which step to edit:**
+Choose which step to edit:
 """
         
         keyboard = [
@@ -1744,29 +1744,29 @@ async def handle_session_quick_callback(update: Update, context: ContextTypes.DE
         session = db_manager.create_session_from_event(event_id, 0, user_id)  # chat_id=0 for now
         
         success_message = f"""
-🎮 **Session Created Successfully!**
+🎮 Session Created Successfully!
 
-**📊 Session Details:**
-• **Session ID:** #{session.id}
-• **Event:** "{event.title}"
-• **Status:** Ready to start
-• **Settings:** Quick Start (Default)
+📊 Session Details:
+• Session ID: #{session.id}
+• Event: "{event.title}"
+• Status: Ready to start
+• Settings: Quick Start (Default)
 
-**🚀 Next Steps:**
+🚀 Next Steps:
 1. Add me to your group chat as admin
 2. Use this command in the group:
    `/session_start session:{session.id}`
 
-**Alternative Quick Start:**
+Alternative Quick Start:
 Use `/session_start event:{event_id}` directly in your group
 
-**⚙️ Default Settings:**
+⚙️ Default Settings:
 • Max Teams: {session.settings.get('max_teams', 10)}
 • Hint Delay: {session.settings.get('hint_delay_minutes', 5)} minutes
 • Auto Progress: {'Yes' if session.settings.get('auto_progress', True) else 'No'}
 • Time Limit: {session.settings.get('time_limit_per_stage') or 'None'}
 
-**🎯 Your session is ready to go!**
+🎯 Your session is ready to go!
 """
         
         keyboard = [
@@ -1781,10 +1781,10 @@ Use `/session_start event:{event_id}` directly in your group
         
     except Exception as e:
         await query.edit_message_text(f"""
-❌ **Session Creation Failed**
+❌ Session Creation Failed
 
 There was an error creating the session.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """)
@@ -1797,29 +1797,29 @@ async def handle_session_custom_callback(update: Update, context: ContextTypes.D
     event_id = data.split('_')[-1]
     
     custom_message = f"""
-⚙️ **Custom Session Settings - Event #{event_id}**
+⚙️ Custom Session Settings - Event #{event_id}
 
-**🔧 Configure Your Session:**
+🔧 Configure Your Session:
 
-**Team Settings:**
+Team Settings:
 • Max Teams: 1-20 (default: 10)
 • Team Size: 1-8 players (default: 4)
 • Late Join: Allow/Disable (default: Allow)
 
-**Game Flow:**
+Game Flow:
 • Auto Progress: On/Off (default: On)
 • Hint Delay: 1-60 minutes (default: 5)
 • Stage Time Limit: None/Custom (default: None)
 
-**Scoring:**
+Scoring:
 • Base Points: 50-500 per stage (default: 100)
 • Time Bonus: On/Off (default: On)
 • Hint Penalty: 5-50 points (default: 10)
 
-**🔧 Coming Soon!**
+🔧 Coming Soon!
 Custom session configuration interface is under development.
 
-**For now, use Quick Start with default settings.**
+For now, use Quick Start with default settings.
 """
     
     keyboard = [
@@ -1838,29 +1838,29 @@ async def handle_session_schedule_callback(update: Update, context: ContextTypes
     event_id = data.split('_')[-1]
     
     schedule_message = f"""
-📅 **Schedule Session - Event #{event_id}**
+📅 Schedule Session - Event #{event_id}
 
-**🕐 Schedule Options:**
+🕐 Schedule Options:
 
-**Quick Schedule:**
+Quick Schedule:
 • Start in 1 hour
 • Start at specific time today
 • Start tomorrow morning (9:00)
 
-**Custom Schedule:**
+Custom Schedule:
 • Pick date and time
 • Set reminder notifications
 • Auto-start at scheduled time
 
-**📋 Requirements:**
+📋 Requirements:
 • Event must be published ✅
 • Bot must be admin in target group
 • Participants get advance notice
 
-**🔧 Coming Soon!**
+🔧 Coming Soon!
 Session scheduling interface is under development.
 
-**For now, create the session and start it manually when ready.**
+For now, create the session and start it manually when ready.
 """
     
     keyboard = [
@@ -1895,7 +1895,7 @@ async def handle_cancel_event_create_callback(update: Update, context: ContextTy
     context.user_data.clear()
     
     await query.edit_message_text("""
-❌ **Event Creation Cancelled**
+❌ Event Creation Cancelled
 
 The event creation process has been cancelled.
 All entered data has been cleared.
@@ -1909,7 +1909,7 @@ async def handle_edit_event_draft_callback(update: Update, context: ContextTypes
     await query.answer()
     
     await query.edit_message_text("""
-✏️ **Edit Event Details**
+✏️ Edit Event Details
 
 Sorry, editing workflow is not yet implemented.
 For now, please:
@@ -1943,12 +1943,12 @@ async def handle_cancel_stage_create_callback(update: Update, context: ContextTy
     context.user_data.clear()
     
     message = f"""
-❌ **Stage Creation Cancelled**
+❌ Stage Creation Cancelled
 
 The stage creation process has been cancelled.
 All entered data has been cleared.
 
-**What would you like to do next?**
+What would you like to do next?
 """
     
     keyboard = [
@@ -1968,7 +1968,7 @@ async def handle_edit_stage_draft_callback(update: Update, context: ContextTypes
     event_id = data.split('_')[-1]
     
     message = f"""
-✏️ **Edit Stage Details**
+✏️ Edit Stage Details
 
 Sorry, editing workflow is not yet implemented.
 For now, please:
@@ -2012,13 +2012,13 @@ async def handle_mode_selection_callback(update: Update, context: ContextTypes.D
     }
     
     summary = f"""
-📋 **Step 4/4: Confirm Event Creation**
+📋 Step 4/4: Confirm Event Creation
 
-**Title:** {title}
-**Description:** {description}  
-**Mode:** {mode.title()} - {mode_descriptions[mode]}
+Title: {title}
+Description: {description}  
+Mode: {mode.title()} - {mode_descriptions[mode]}
 
-**✅ Create this event?**
+✅ Create this event?
 """
     
     # Create confirmation buttons
@@ -2055,12 +2055,12 @@ async def handle_edit_stage_title_callback(update: Update, context: ContextTypes
             return
         
         message = f"""
-📝 **Edit Title & Description - Stage #{stage_id}**
+📝 Edit Title & Description - Stage #{stage_id}
 
-**Current Title:** {stage.title}
-**Current Description:** {stage.narrative[:200] + '...' if stage.narrative and len(stage.narrative) > 200 else stage.narrative or 'No description'}
+Current Title: {stage.title}
+Current Description: {stage.narrative[:200] + '...' if stage.narrative and len(stage.narrative) > 200 else stage.narrative or 'No description'}
 
-**Available Actions:**
+Available Actions:
 """
         
         keyboard = [
@@ -2097,12 +2097,12 @@ async def handle_edit_stage_task_callback(update: Update, context: ContextTypes.
         answers_count = len(stage.correct_answers) if stage.correct_answers else 0
         
         message = f"""
-❓ **Edit Task & Answers - Stage #{stage_id}**
+❓ Edit Task & Answers - Stage #{stage_id}
 
-**Current Type:** {stage.task_type or 'text'}
-**Current Answers:** {answers_count} configured
+Current Type: {stage.task_type or 'text'}
+Current Answers: {answers_count} configured
 
-**Available Actions:**
+Available Actions:
 """
         
         keyboard = [
@@ -2137,12 +2137,12 @@ async def handle_edit_stage_scoring_callback(update: Update, context: ContextTyp
             return
         
         message = f"""
-🏆 **Edit Scoring & Points - Stage #{stage_id}**
+🏆 Edit Scoring & Points - Stage #{stage_id}
 
-**Current Base Points:** {stage.base_points or 50}
-**Scoring Rules:** {len(stage.scoring_rules) if stage.scoring_rules else 0} configured
+Current Base Points: {stage.base_points or 50}
+Scoring Rules: {len(stage.scoring_rules) if stage.scoring_rules else 0} configured
 
-**Available Actions:**
+Available Actions:
 """
         
         keyboard = [
@@ -2179,17 +2179,17 @@ async def handle_edit_stage_hints_callback(update: Update, context: ContextTypes
         hints_count = len(stage.hints) if stage.hints else 0
         
         message = f"""
-💡 **Edit Hints - Stage #{stage_id}**
+💡 Edit Hints - Stage #{stage_id}
 
-**Current Hints:** {hints_count} configured
-**Hint Schedule:** {'Configured' if stage.hint_schedule else 'Not set'}
+Current Hints: {hints_count} configured
+Hint Schedule: {'Configured' if stage.hint_schedule else 'Not set'}
 
-**Hint System:**
+Hint System:
 • Players can request hints during gameplay
 • Each hint reduces final score
 • Progressive hints guide players to solution
 
-**Available Actions:**
+Available Actions:
 """
         
         keyboard = [
@@ -2226,17 +2226,17 @@ async def handle_edit_stage_timers_callback(update: Update, context: ContextType
         time_limit = stage.time_limit or 'No limit'
         
         message = f"""
-⏱️ **Edit Timers - Stage #{stage_id}**
+⏱️ Edit Timers - Stage #{stage_id}
 
-**Current Time Limit:** {time_limit} {'minutes' if isinstance(time_limit, int) else ''}
-**Timeout Action:** {stage.timeout_action or 'stay'}
+Current Time Limit: {time_limit} {'minutes' if isinstance(time_limit, int) else ''}
+Timeout Action: {stage.timeout_action or 'stay'}
 
-**Timer Features:**
+Timer Features:
 • Set stage completion deadlines
 • Configure automatic actions on timeout
 • Add pressure and excitement to gameplay
 
-**Available Actions:**
+Available Actions:
 """
         
         keyboard = [
@@ -2274,17 +2274,17 @@ async def handle_edit_stage_materials_callback(update: Update, context: ContextT
         images_count = len(stage.materials.get('images', [])) if stage.materials else 0
         
         message = f"""
-📎 **Edit Materials - Stage #{stage_id}**
+📎 Edit Materials - Stage #{stage_id}
 
-**Current Images:** {images_count} attached
-**Status:** {'✅ Has materials' if has_materials else '❌ No materials'}
+Current Images: {images_count} attached
+Status: {'✅ Has materials' if has_materials else '❌ No materials'}
 
-**Materials Support:**
+Materials Support:
 • Upload images to help players
 • Images shown when stage starts
 • Visual clues and context
 
-**Available Actions:**
+Available Actions:
 """
         
         keyboard = [
@@ -2326,20 +2326,20 @@ async def handle_delete_stage_callback(update: Update, context: ContextTypes.DEF
             return
         
         message = f"""
-🗑️ **Delete Stage Confirmation**
+🗑️ Delete Stage Confirmation
 
-**⚠️ WARNING: This action cannot be undone!**
+⚠️ WARNING: This action cannot be undone!
 
-**Event:** {event.title if event else 'Unknown'}
-**Stage to Delete:** #{stage_id} - "{stage.title}"
-**Order:** #{stage.order_index}
+Event: {event.title if event else 'Unknown'}
+Stage to Delete: #{stage_id} - "{stage.title}"
+Order: #{stage.order_index}
 
-**This will:**
+This will:
 • Permanently delete the stage
 • Remove all stage data (answers, hints, images)
 • Reorder remaining stages automatically
 
-**Are you sure you want to delete this stage?**
+Are you sure you want to delete this stage?
 """
         
         keyboard = [
@@ -2380,14 +2380,14 @@ async def handle_confirm_delete_stage_callback(update: Update, context: ContextT
         
         if success:
             message = f"""
-✅ **Stage Deleted Successfully**
+✅ Stage Deleted Successfully
 
-**Deleted Stage:** "{stage_title}"
-**Event:** #{event_id}
+Deleted Stage: "{stage_title}"
+Event: #{event_id}
 
 The stage has been permanently removed and remaining stages have been reordered.
 
-**What would you like to do next?**
+What would you like to do next?
 """
             
             keyboard = [
@@ -2432,7 +2432,7 @@ async def handle_view_stage_images_callback(update: Update, context: ContextType
         
         if not images:
             await query.edit_message_text("""
-❌ **No Images Found**
+❌ No Images Found
 
 This stage doesn't have any attached images.
 
@@ -2449,19 +2449,19 @@ Use the "Upload New Image" button to add images to this stage.
                 try:
                     await query.message.reply_photo(
                         photo=file_id,
-                        caption=f"📸 **Stage Image {i}/{len(images)}**\n\n{caption}" if caption else f"📸 **Stage Image {i}/{len(images)}**"
+                        caption=f"📸 Stage Image {i}/{len(images)}\n\n{caption}" if caption else f"📸 Stage Image {i}/{len(images)}"
                     )
                 except Exception as e:
                     await query.message.reply_text(f"❌ Failed to display image {i}: {str(e)}")
         
         # Show management options
         message = f"""
-👁️ **Stage Images Displayed**
+👁️ Stage Images Displayed
 
-**Stage:** #{stage_id}
-**Images:** {len(images)} displayed above
+Stage: #{stage_id}
+Images: {len(images)} displayed above
 
-**Management Options:**
+Management Options:
 """
         
         keyboard = [
@@ -2500,26 +2500,26 @@ async def handle_remove_stage_images_callback(update: Update, context: ContextTy
         
         if not images:
             await query.edit_message_text("""
-❌ **No Images to Remove**
+❌ No Images to Remove
 
 This stage doesn't have any attached images.
 """)
             return
         
         message = f"""
-🗑️ **Remove Stage Images**
+🗑️ Remove Stage Images
 
-**⚠️ WARNING: This action cannot be undone!**
+⚠️ WARNING: This action cannot be undone!
 
-**Stage:** #{stage_id} - "{stage.title}"
-**Images to Remove:** {len(images)} images
+Stage: #{stage_id} - "{stage.title}"
+Images to Remove: {len(images)} images
 
-**This will:**
+This will:
 • Permanently delete all attached images
 • Remove image data from the stage
 • Images will no longer be shown to players
 
-**Are you sure you want to remove all images?**
+Are you sure you want to remove all images?
 """
         
         keyboard = [
@@ -2550,22 +2550,22 @@ async def handle_upload_stage_image_callback(update: Update, context: ContextTyp
     context.user_data['editing_event_id'] = int(event_id)
     
     message = f"""
-📸 **Upload Stage Image**
+📸 Upload Stage Image
 
-**Stage:** #{stage_id}
+Stage: #{stage_id}
 
-**Instructions:**
+Instructions:
 1. Send a photo to add it to this stage
 2. Add a caption to your photo for additional context (optional)
-3. Or type **"cancel"** to abort
+3. Or type "cancel" to abort
 
-**💡 Tips:**
+💡 Tips:
 • Images will be shown when teams reach this stage
 • Maximum file size: 20MB
 • Supported formats: JPG, PNG, GIF, WebP
 • You can add multiple images to one stage
 
-**Ready to upload? Send your photo now!**
+Ready to upload? Send your photo now!
 """
     
     keyboard = [
@@ -2608,15 +2608,15 @@ async def handle_confirm_remove_images_callback(update: Update, context: Context
         
         if success:
             message = f"""
-✅ **Images Removed Successfully**
+✅ Images Removed Successfully
 
-**Stage:** #{stage_id}
-**Removed:** {images_count} images
+Stage: #{stage_id}
+Removed: {images_count} images
 
 All images have been permanently removed from this stage.
 Players will no longer see any images when they reach this stage.
 
-**What would you like to do next?**
+What would you like to do next?
 """
             
             keyboard = [
@@ -2665,19 +2665,19 @@ async def handle_edit_step_title_callback(update: Update, context: ContextTypes.
             return
         
         message = f"""
-📝 **Edit Step 1: Title**
+📝 Edit Step 1: Title
 
-**Current Title:** {stage.title}
+Current Title: {stage.title}
 
-**Instructions:**
-Send a new title for this stage or type **"cancel"** to abort.
+Instructions:
+Send a new title for this stage or type "cancel" to abort.
 
-**Examples:**
+Examples:
 • "Cathedral Square Challenge"
 • "Old Town Mystery"
 • "Uzupis Adventure"
 
-**Tips:**
+Tips:
 • Keep it short and memorable
 • Use descriptive names
 • Avoid special characters
@@ -2721,19 +2721,19 @@ async def handle_edit_step_narrative_callback(update: Update, context: ContextTy
             return
         
         message = f"""
-📍 **Edit Step 2: Location & Description**
+📍 Edit Step 2: Location & Description
 
-**Current Description:** {stage.narrative or 'Not set'}
+Current Description: {stage.narrative or 'Not set'}
 
-**Instructions:**
-Send a new location description or type **"cancel"** to abort.
+Instructions:
+Send a new location description or type "cancel" to abort.
 
-**Examples:**
+Examples:
 • "Go to Cathedral Square. Find the monument with three crosses."
 • "Visit the Uzupis Republic sign. Look for the angel statue."
 • "Head to the Gediminas Tower. Count the windows on the main facade."
 
-**Tips:**
+Tips:
 • Be specific about the location
 • Include clear directions
 • Tell players what to look for
@@ -2786,22 +2786,22 @@ async def handle_edit_step_question_callback(update: Update, context: ContextTyp
             answers_context += f" (+{len(current_answers)-3} more)"
         
         message = f"""
-❓ **Edit Step 3: Question/Task**
+❓ Edit Step 3: Question/Task
 
-**🔍 Current Stage:** {stage.title}
-**🔍 Current Location:** {stage.narrative[:100] + '...' if stage.narrative and len(stage.narrative) > 100 else stage.narrative or 'Not set'}
-**🔍 {answers_context}**
+🔍 Current Stage: {stage.title}
+🔍 Current Location: {stage.narrative[:100] + '...' if stage.narrative and len(stage.narrative) > 100 else stage.narrative or 'Not set'}
+🔍 {answers_context}
 
-**Instructions:**
-Send the question/task players should complete at this location or type **"cancel"** to abort.
+Instructions:
+Send the question/task players should complete at this location or type "cancel" to abort.
 
-**Examples:**
+Examples:
 • "What year was this monument erected?"
 • "How many windows are on the front facade?"
 • "Count the number of statues and multiply by 2"
 • "What is written on the inscription?"
 
-**Tips:**
+Tips:
 • Make it clear and specific
 • Ensure the answer can be found at the location
 • Match the question to your current answers
@@ -2840,27 +2840,27 @@ async def handle_edit_step_task_type_callback(update: Update, context: ContextTy
         current_answers = stage.correct_answers or []
         
         message = f"""
-🎮 **Edit Step 4: Task Type**
+🎮 Edit Step 4: Task Type
 
-**🔍 Current Type:** {stage.task_type or 'Not set'}
-**🔍 Current Answers:** {len(current_answers)} configured
-**🔍 Stage:** {stage.title}
+🔍 Current Type: {stage.task_type or 'Not set'}
+🔍 Current Answers: {len(current_answers)} configured
+🔍 Stage: {stage.title}
 
-**How should answers be validated?**
+How should answers be validated?
 
-**Auto** - Automatic text checking
+Auto - Automatic text checking
 • Fast validation
 • Exact text matching
 • Good for factual answers
 • Requires predefined answers
 
-**Manual** - Admin reviews each answer  
+Manual - Admin reviews each answer  
 • Flexible validation
 • Human judgment
 • Good for creative/photo tasks
 • No predefined answers needed
 
-**Mixed** - Some auto validation + admin review
+Mixed - Some auto validation + admin review
 • Best of both worlds
 • Auto for exact matches, manual for edge cases
 • Requires predefined answers
@@ -2910,20 +2910,20 @@ async def handle_edit_step_answers_callback(update: Update, context: ContextType
         answers_text = '\n'.join(current_answers) if current_answers else 'No answers set'
         
         message = f"""
-✅ **Edit Step 5: Correct Answers**
+✅ Edit Step 5: Correct Answers
 
-**Current Answers ({len(current_answers)}):**
+Current Answers ({len(current_answers)}):
 {answers_text}
 
-**Instructions:**
-Send new correct answers (one per line) or type **"cancel"** to abort.
+Instructions:
+Send new correct answers (one per line) or type "cancel" to abort.
 
-**Example:**
+Example:
 1997
 nineteen ninety seven
 1997 year
 
-**Tips:**
+Tips:
 • Each line is one valid answer
 • Case doesn't matter for auto validation
 • Use synonyms for better player experience
@@ -2968,24 +2968,24 @@ async def handle_edit_step_points_callback(update: Update, context: ContextTypes
             return
         
         message = f"""
-🏆 **Edit Step 6: Points**
+🏆 Edit Step 6: Points
 
-**Current Points:** {stage.base_points or 0}
+Current Points: {stage.base_points or 0}
 
-**Instructions:**
-Send new base points for this stage or type **"cancel"** to abort.
+Instructions:
+Send new base points for this stage or type "cancel" to abort.
 
-**💡 Standard values:**
+💡 Standard values:
 • Easy stages: 25-50 points
 • Medium stages: 50-100 points  
 • Hard stages: 100-200 points
 
-**Examples:**
+Examples:
 • 50
 • 75
 • 100
 
-**Tips:**
+Tips:
 • Points should reflect difficulty
 • Higher points for harder challenges
 • Keep points consistent across similar stages
@@ -3036,18 +3036,18 @@ async def handle_edit_step_hints_callback(update: Update, context: ContextTypes.
         hints_text = '\n'.join([f"{i+1}. {hint}" for i, hint in enumerate(current_hints)]) if current_hints else 'No hints set'
         
         message = f"""
-💡 **Edit Step 7: Hints**
+💡 Edit Step 7: Hints
 
-**Current Hints ({len(current_hints)}):**
+Current Hints ({len(current_hints)}):
 {hints_text}
 
-**Instructions:**
-Send new hints separated by semicolons (;) or type **"cancel"** to abort.
+Instructions:
+Send new hints separated by semicolons (;) or type "cancel" to abort.
 
-**Example:**
+Example:
 Look for statues;Count the windows;Check the inscription
 
-**Tips:**
+Tips:
 • Hints are revealed progressively
 • Each hint costs points
 • Start vague, get more specific
@@ -3088,24 +3088,24 @@ async def handle_edit_step_timer_callback(update: Update, context: ContextTypes.
         timeout_action = stage.timeout_action or 'stay'
         
         message = f"""
-⏱️ **Edit Step 8: Timer**
+⏱️ Edit Step 8: Timer
 
-**🔍 Current Timer:** {current_timer} {'minutes' if isinstance(current_timer, int) else ''}
-**🔍 Timeout Action:** {timeout_action.title()}
-**🔍 Stage:** {stage.title}
+🔍 Current Timer: {current_timer} {'minutes' if isinstance(current_timer, int) else ''}
+🔍 Timeout Action: {timeout_action.title()}
+🔍 Stage: {stage.title}
 
-**Set time limit for this stage:**
+Set time limit for this stage:
 
-**Timer Features:**
+Timer Features:
 • Add pressure and excitement
 • Automatic actions on timeout
 • Keep gameplay moving
 
-**Timeout Actions:**
-• **Stay** - Keep team on this stage
-• **Advance** - Move to next stage automatically
+Timeout Actions:
+• Stay - Keep team on this stage
+• Advance - Move to next stage automatically
 
-**Recommended:**
+Recommended:
 • Easy stages: 20-30 minutes
 • Medium stages: 15-25 minutes
 • Hard stages: 10-20 minutes
@@ -3162,15 +3162,15 @@ async def handle_set_task_type_callback(update: Update, context: ContextTypes.DE
         stage = db_manager.update_stage_details(int(stage_id), task_type=task_type)
         
         message = f"""
-✅ **Task Type Updated**
+✅ Task Type Updated
 
-**Stage:** #{stage_id}
-**New Task Type:** {task_type.title()}
+Stage: #{stage_id}
+New Task Type: {task_type.title()}
 
-**Settings:**
-• **Auto** - Automatic text checking
-• **Manual** - Admin reviews each answer  
-• **Mixed** - Some auto validation + admin review
+Settings:
+• Auto - Automatic text checking
+• Manual - Admin reviews each answer  
+• Mixed - Some auto validation + admin review
 """
         
         keyboard = [
@@ -3203,12 +3203,12 @@ async def handle_set_points_callback(update: Update, context: ContextTypes.DEFAU
         stage = db_manager.update_stage_details(int(stage_id), base_points=points)
         
         message = f"""
-✅ **Points Updated**
+✅ Points Updated
 
-**Stage:** #{stage_id}
-**New Points:** {points}
+Stage: #{stage_id}
+New Points: {points}
 
-**Point Guidelines:**
+Point Guidelines:
 • Easy stages: 25-50 points
 • Medium stages: 50-100 points  
 • Hard stages: 100-200 points
@@ -3251,12 +3251,12 @@ async def handle_set_timer_callback(update: Update, context: ContextTypes.DEFAUL
         timer_display = 'No limit' if time_limit is None else f'{time_limit} minutes'
         
         message = f"""
-✅ **Timer Updated**
+✅ Timer Updated
 
-**Stage:** #{stage_id}
-**New Timer:** {timer_display}
+Stage: #{stage_id}
+New Timer: {timer_display}
 
-**Timer Effects:**
+Timer Effects:
 {'• No time pressure - players can take their time' if time_limit is None else f'• {time_limit} minute limit adds pressure and urgency'}
 {'• Relaxed gameplay experience' if time_limit is None else '• Keeps gameplay moving at good pace'}
 {'• Good for complex or exploration stages' if time_limit is None else '• Good for focused challenges'}
@@ -3291,10 +3291,10 @@ async def handle_clear_hints_callback(update: Update, context: ContextTypes.DEFA
         stage = db_manager.update_stage_details(int(stage_id), hints=[])
         
         message = f"""
-✅ **Hints Cleared**
+✅ Hints Cleared
 
-**Stage:** #{stage_id}
-**Hints:** All removed
+Stage: #{stage_id}
+Hints: All removed
 
 Players will no longer have access to hints for this stage.
 You can always add new hints later by editing this step.
@@ -3336,7 +3336,7 @@ async def handle_cancel_import_callback(update: Update, context: ContextTypes.DE
             pass
     
     await query.edit_message_text("""
-❌ **Import Cancelled**
+❌ Import Cancelled
 
 The quest import has been cancelled and temporary files have been cleaned up.
 
@@ -3357,7 +3357,7 @@ async def handle_confirm_import_callback(update: Update, context: ContextTypes.D
     
     try:
         await query.edit_message_text("""
-📥 **Importing Quest...**
+📥 Importing Quest...
 
 Creating new event and stages in the database...
 This may take a moment for large quests.
@@ -3377,22 +3377,22 @@ This may take a moment for large quests.
         stages_data = import_data["stages"]
         
         success_message = f"""
-✅ **Quest Imported Successfully!**
+✅ Quest Imported Successfully!
 
-**📋 New Event Created:**
-• **ID:** #{new_event.id}
-• **Title:** {new_event.title}
-• **Description:** {new_event.description[:100]}{"..." if len(new_event.description) > 100 else ""}
-• **Stages:** {len(stages_data)} imported
-• **Status:** Draft (ready for editing)
+📋 New Event Created:
+• ID: #{new_event.id}
+• Title: {new_event.title}
+• Description: {new_event.description[:100]}{"..." if len(new_event.description) > 100 else ""}
+• Stages: {len(stages_data)} imported
+• Status: Draft (ready for editing)
 
-**🚀 Next Steps:**
+🚀 Next Steps:
 1. Review imported stages with `/list_stages {new_event.id}`
 2. Edit any stages that need changes
 3. Test the quest flow
 4. Publish when ready with `/publish_event {new_event.id}`
 
-**💡 Note:** All images will need to be re-uploaded as they are not included in import files.
+💡 Note: All images will need to be re-uploaded as they are not included in import files.
 """
         
         keyboard = [
@@ -3418,10 +3418,10 @@ This may take a moment for large quests.
         
     except Exception as e:
         await query.edit_message_text(f"""
-❌ **Import Failed**
+❌ Import Failed
 
 There was an error importing the quest:
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support if the problem persists.
 """)
@@ -3444,24 +3444,24 @@ async def handle_view_import_details_callback(update: Update, context: ContextTy
     
     # Create detailed view
     details_message = f"""
-📋 **Detailed Import Information**
+📋 Detailed Import Information
 
-**📖 Quest Details:**
-• **Title:** {event_data["title"]}
-• **Description:** {event_data["description"]}
-• **Mode:** {event_data["mode"].title()}
-• **Status:** {event_data.get("status", "draft")}
+📖 Quest Details:
+• Title: {event_data["title"]}
+• Description: {event_data["description"]}
+• Mode: {event_data["mode"].title()}
+• Status: {event_data.get("status", "draft")}
 
-**📦 Export Metadata:**
-• **Version:** {metadata.get("export_version", "Unknown")}
-• **Exported:** {metadata.get("exported_at", "Unknown")}
-• **Bot Version:** {metadata.get("bot_version", "Unknown")}
-• **Original ID:** #{metadata.get("original_event_id", "Unknown")}
+📦 Export Metadata:
+• Version: {metadata.get("export_version", "Unknown")}
+• Exported: {metadata.get("exported_at", "Unknown")}
+• Bot Version: {metadata.get("bot_version", "Unknown")}
+• Original ID: #{metadata.get("original_event_id", "Unknown")}
 
-**🎯 Complete Stage List:**
-{chr(10).join([f"  {i+1}. **{stage['title']}**" + chr(10) + f"     • Points: {stage.get('base_points', 0)}" + chr(10) + f"     • Type: {stage.get('task_type', 'text')}" + chr(10) + f"     • Answers: {len(stage.get('correct_answers', []))}" + chr(10) + f"     • Hints: {len(stage.get('hints', []))}" for i, stage in enumerate(stages_data)])}
+🎯 Complete Stage List:
+{chr(10).join([f"  {i+1}. {stage['title']}" + chr(10) + f"     • Points: {stage.get('base_points', 0)}" + chr(10) + f"     • Type: {stage.get('task_type', 'text')}" + chr(10) + f"     • Answers: {len(stage.get('correct_answers', []))}" + chr(10) + f"     • Hints: {len(stage.get('hints', []))}" for i, stage in enumerate(stages_data)])}
 
-**⚠️ Ready to import?**
+⚠️ Ready to import?
 """
     
     keyboard = [
@@ -3501,13 +3501,13 @@ async def handle_back_to_start_callback(update: Update, context: ContextTypes.DE
     welcome_message = f"""
 🏰 Welcome back to VilniusQuests, {user.first_name}!
 
-🎯 **Admin Access Confirmed**
+🎯 Admin Access Confirmed
 • Create immersive quest events
 • Manage teams and scoring
 • Track progress in real-time
 • Moderate sessions
 
-📝 **Quick Start:**
+📝 Quick Start:
 1. Use /create_event to create your first quest
 2. Add stages with tasks and challenges  
 3. Create a session and invite your group
@@ -3541,20 +3541,20 @@ async def handle_import_quest_start_callback(update: Update, context: ContextTyp
     context.user_data['importing_quest'] = True
     
     message = """
-📥 **Import Quest from JSON**
+📥 Import Quest from JSON
 
-**Instructions:**
+Instructions:
 1. Send a JSON file exported from VilniusQuests bot
 2. The file will be validated and previewed
 3. Choose to import as new quest or replace existing
 4. Confirm the import to complete
 
-**📋 Supported Files:**
+📋 Supported Files:
 • JSON files (.json)
 • Exported from VilniusQuests bot
 • Maximum size: 20MB
 
-**📎 Send your JSON file now or type "cancel" to abort.**
+📎 Send your JSON file now or type "cancel" to abort.
 """
     
     keyboard = [
@@ -3580,18 +3580,18 @@ async def handle_export_quest_menu_callback(update: Update, context: ContextType
         
         if not events:
             message = """
-📤 **Export Quest**
+📤 Export Quest
 
-❌ **No Events to Export**
+❌ No Events to Export
 
 You don't have any created events yet.
 
-**Next Steps:**
+Next Steps:
 1. Create an event first
 2. Add stages to your event
 3. Then export it for sharing
 
-**Ready to create your first quest?**
+Ready to create your first quest?
 """
             keyboard = [
                 [InlineKeyboardButton("🎯 Create New Event", callback_data='create_event')],
@@ -3599,14 +3599,14 @@ You don't have any created events yet.
             ]
         else:
             message = f"""
-📤 **Export Quest**
+📤 Export Quest
 
-**📋 Choose an Event to Export ({len(events)}):**
+📋 Choose an Event to Export ({len(events)}):
 
 Select any of your events below to export as a JSON file.
 The file will contain all stages, settings, and configurations.
 
-**Your Events:**
+Your Events:
 """
             keyboard = []
             
@@ -3620,7 +3620,7 @@ The file will contain all stages, settings, and configurations.
                     callback_data=f'export_quest_button_{event.id}'
                 )])
             
-            message += "\n**💡 Tip:** Exported files can be shared with other admins or used as backups."
+            message += "\n💡 Tip: Exported files can be shared with other admins or used as backups."
             
             keyboard.extend([
                 [InlineKeyboardButton("📋 My Events", callback_data='list_events')],
@@ -3659,11 +3659,11 @@ async def handle_export_quest_button_callback(update: Update, context: ContextTy
         stages = db_manager.get_stages(event_id)
         
         await query.edit_message_text(f"""
-📤 **Exporting Quest**
+📤 Exporting Quest
 
-**Event:** {event.title}
-**Stages:** {len(stages)} configured
-**Status:** {event.status}
+Event: {event.title}
+Stages: {len(stages)} configured
+Status: {event.status}
 
 Generating JSON export file...
 """)
@@ -3696,19 +3696,19 @@ Generating JSON export file...
                 document=f,
                 filename=filename,
                 caption=f"""
-📁 **Quest Export Complete**
+📁 Quest Export Complete
 
-**File:** {filename}
-**Event:** {event.title}
-**Stages:** {len(stages)}
-**Export Date:** {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+File: {filename}
+Event: {event.title}
+Stages: {len(stages)}
+Export Date: {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
 
-**Usage:**
+Usage:
 • Send this file to other admins
 • Use 📥 Import Quest to import in any bot
 • Keep as backup of your quest design
 
-**Note:** Images are included as references. Recipients will need to re-upload images when importing.
+Note: Images are included as references. Recipients will need to re-upload images when importing.
 """
             )
         
@@ -3721,17 +3721,17 @@ Generating JSON export file...
         reply_markup = InlineKeyboardMarkup(keyboard)
         
         await query.edit_message_text(f"""
-✅ **Export Successful!**
+✅ Export Successful!
 
-**Event:** {event.title}
-**File:** {filename}
+Event: {event.title}
+File: {filename}
 
 The JSON file has been sent above. You can now:
 • Share it with other admins
 • Use it as a backup
 • Import it in other bot instances
 
-**What would you like to do next?**
+What would you like to do next?
 """, reply_markup=reply_markup)
         
         # Clean up temporary file
@@ -3742,10 +3742,10 @@ The JSON file has been sent above. You can now:
             
     except Exception as e:
         await query.edit_message_text(f"""
-❌ **Export Failed**
+❌ Export Failed
 
 There was an error exporting the quest.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """)
