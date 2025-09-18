@@ -536,19 +536,19 @@ async def list_events_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         
         if not events:
             events_text = """
-📋 **Your Quest Events**
+📋 Your Quest Events
 
-🎯 **No events created yet**
+🎯 No events created yet
 
 Ready to create your first Vilnius quest?
 
-**Getting Started:**
+Getting Started:
 1. Use `/create_event` to build your quest
 2. Add stages with challenges and tasks  
 3. Publish when ready for groups
 4. Create sessions to start playing!
 
-**💡 Tips:**
+💡 Tips:
 • Start with 3-5 stages for your first quest
 • Mix different challenge types for variety
 • Test with friends before publishing
@@ -560,9 +560,9 @@ Ready to create your first Vilnius quest?
             ]
         else:
             events_text = f"""
-📋 **Your Quest Events**
+📋 Your Quest Events
 
-🎯 **Your Events ({len(events)}):**
+🎯 Your Events ({len(events)}):
 
 """
             
@@ -577,8 +577,8 @@ Ready to create your first Vilnius quest?
                 status_emoji = "✅" if event.status == 'published' else "🚧"
                 
                 events_text += f"""
-**{event.id}.** {status_emoji} **{event.title}** ({event.status.title()})
-   *{event.description[:60]}{"..." if len(event.description) > 60 else ""}*
+{event.id}. {status_emoji} {event.title} ({event.status.title()})
+   {event.description[:60]}{"..." if len(event.description) > 60 else ""}
    📊 {stage_count} stages • Mode: {event.mode.title()}
 
 """
@@ -596,7 +596,7 @@ Ready to create your first Vilnius quest?
                     ])
             
             events_text += """
-**Commands:**
+Commands:
 • Use `/add_stage <event_id>` to add stages
 • Use `/publish_event <event_id>` to publish
 • Use `/create_session <event_id>` for group play
@@ -1194,13 +1194,13 @@ Each stage needs:
             total_points = sum(stage.base_points or 0 for stage in stages)
             
             stages_text = f"""
-🏗️ **Stages for Event #{event_id}**
+🏗️ Stages for Event #{event_id}
 
-**Event:** "{event.title}"
-**Mode:** {event.mode.title()}
-**Status:** {event.status.title()} ({len(stages)} stages)
+Event: "{event.title}"
+Mode: {event.mode.title()}
+Status: {event.status.title()} ({len(stages)} stages)
 
-**📋 Stage List:**
+📋 Stage List:
 
 """
             
@@ -1217,8 +1217,8 @@ Each stage needs:
                 answer_count = len(stage.correct_answers) if stage.correct_answers else 0
                 
                 stages_text += f"""
-**{stage.order_index}.** {type_emoji} **{stage.title}** ({stage.task_type.title()})
-   *{stage.narrative[:60]}{"..." if len(stage.narrative) > 60 else ""}*
+{stage.order_index}. {type_emoji} {stage.title} ({stage.task_type.title()})
+   {stage.narrative[:60]}{"..." if len(stage.narrative) > 60 else ""}
    {status_emoji} Ready • {stage.base_points or 0} pts • {answer_count} answers
 
 """
@@ -1230,7 +1230,7 @@ Each stage needs:
                 ])
             
             stages_text += f"""
-**📊 Total:** {total_points} points, {len(stages)} stages
+📊 Total: {total_points} points, {len(stages)} stages
 """
             
             # Add management buttons
@@ -2522,27 +2522,27 @@ async def publish_event_command(update: Update, context: ContextTypes.DEFAULT_TY
         status_emoji = "✅" if validation['valid'] else "❌"
         
         message = f"""
-📤 **Publish Event #{event_id}**
+📤 Publish Event #{event_id}
 
-**Event:** "{event.title}"
-**Mode:** {event.mode.title()}
-**Status:** Draft → Publishing
+Event: "{event.title}"
+Mode: {event.mode.title()}
+Status: Draft → Publishing
 
-**📋 Pre-publish Checklist:**
+📋 Pre-publish Checklist:
 {chr(10).join(checklist_items)}
 
-**Publishing will:**
+Publishing will:
 • Lock the event content (no more edits)
 • Create immutable version snapshot  
 • Enable session creation
 • Make event reusable across groups
 
-{status_emoji} **Ready to publish?**
+{status_emoji} Ready to publish?
 """
         
         # Add validation errors if any
         if validation['errors']:
-            message += f"\n\n❌ **Issues to fix:**\n"
+            message += f"\n\n❌ Issues to fix:\n"
             for error in validation['errors']:
                 message += f"• {error}\n"
             
@@ -2562,10 +2562,10 @@ async def publish_event_command(update: Update, context: ContextTypes.DEFAULT_TY
         
     except Exception as e:
         await update.message.reply_text(f"""
-❌ **Error Checking Event**
+❌ Error Checking Event
 
 There was a problem accessing event #{event_id}.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """)

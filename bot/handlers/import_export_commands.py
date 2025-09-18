@@ -81,11 +81,11 @@ async def export_quest_command(update: Update, context: ContextTypes.DEFAULT_TYP
         stages = db_manager.get_stages(event_id)
         
         await update.message.reply_text(f"""
-📤 **Exporting Quest**
+📤 Exporting Quest
 
-**Event:** {event.title}
-**Stages:** {len(stages)} configured
-**Status:** {event.status}
+Event: {event.title}
+Stages: {len(stages)} configured
+Status: {event.status}
 
 Generating JSON export file...
 """)
@@ -118,19 +118,19 @@ Generating JSON export file...
                 document=f,
                 filename=filename,
                 caption=f"""
-📁 **Quest Export Complete**
+📁 Quest Export Complete
 
-**File:** {filename}
-**Event:** {event.title}
-**Stages:** {len(stages)}
-**Export Date:** {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+File: {filename}
+Event: {event.title}
+Stages: {len(stages)}
+Export Date: {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
 
-**Usage:**
+Usage:
 • Send this file to other admins
 • Use `/import_quest` to import in any bot
 • Keep as backup of your quest design
 
-**Note:** Images are included as references. Recipients will need to re-upload images when importing.
+Note: Images are included as references. Recipients will need to re-upload images when importing.
 """
             )
         

@@ -67,9 +67,9 @@ async def handle_event_creation_step(update: Update, context: ContextTypes.DEFAU
         user_data['event_step'] = 'description'
         
         await update.message.reply_text(f"""
-✅ **Title saved:** {text}
+✅ Title saved: {text}
 
-**Step 2/4: Event Description**
+Step 2/4: Event Description
 Write a brief description of your quest (what players will experience):
 """)
     
@@ -79,14 +79,14 @@ Write a brief description of your quest (what players will experience):
         user_data['event_step'] = 'mode'
         
         message = f"""
-✅ **Description saved:** {text}
+✅ Description saved: {text}
 
-**Step 3/4: Quest Mode**
+Step 3/4: Quest Mode
 Choose how answers will be validated:
 
-**Auto** - Automatic text/number checking
-**Manual** - Admin approves each answer  
-**Mixed** - Some auto, some manual stages
+Auto - Automatic text/number checking
+Manual - Admin approves each answer  
+Mixed - Some auto, some manual stages
 """
         
         # Create mode selection buttons
@@ -117,13 +117,13 @@ Choose how answers will be validated:
         description = user_data['event_description']
         
         summary = f"""
-📋 **Step 4/4: Confirm Event Creation**
+📋 Step 4/4: Confirm Event Creation
 
-**Title:** {title}
-**Description:** {description}  
-**Mode:** {mode.title()}
+Title: {title}
+Description: {description}  
+Mode: {mode.title()}
 
-**✅ Create this event?**
+✅ Create this event?
 """
         
         # Create confirmation buttons
@@ -170,15 +170,15 @@ async def create_event_from_data(update: Update, context: ContextTypes.DEFAULT_T
         )
         
         success_message = f"""
-🎉 **Event Created Successfully!**
+🎉 Event Created Successfully!
 
-**📋 Event Details:**
-• **ID:** #{event.id}
-• **Title:** {event.title}
-• **Mode:** {event.mode.title()}
-• **Status:** Draft
+📋 Event Details:
+• ID: #{event.id}
+• Title: {event.title}
+• Mode: {event.mode.title()}
+• Status: Draft
 
-**🏗️ Next Steps:**
+🏗️ Next Steps:
 1. Add stages with `/add_stage {event.id}`
 2. Configure tasks and challenges
 3. Publish when ready with `/publish_event {event.id}`
@@ -202,10 +202,10 @@ async def create_event_from_data(update: Update, context: ContextTypes.DEFAULT_T
         
     except Exception as e:
         await update.message.reply_text(f"""
-❌ **Error Creating Event**
+❌ Error Creating Event
 
 There was a problem saving your event to the database.
-**Error:** {str(e)}
+Error: {str(e)}
 
 Please try again or contact support.
 """)
@@ -224,9 +224,9 @@ async def handle_stage_creation_step(update: Update, context: ContextTypes.DEFAU
         user_data['stage_step'] = 'narrative'
         
         await update.message.reply_text(f"""
-✅ **Title saved:** {text}
+✅ Title saved: {text}
 
-**Step 2/9: Location & Description**
+Step 2/9: Location & Description
 Enter the location and what players should do:
 (e.g., "Go to Cathedral Square. Find the monument with three crosses.")
 """)

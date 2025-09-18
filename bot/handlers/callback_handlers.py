@@ -186,11 +186,11 @@ async def handle_create_event_callback(update: Update, context: ContextTypes.DEF
     context.user_data['event_step'] = 'title'
     
     message = """
-🎯 **Creating New Quest Event**
+🎯 Creating New Quest Event
 
 Let's create your quest step by step!
 
-**Step 1/4: Event Title**
+Step 1/4: Event Title
 Enter a catchy title for your quest (e.g. "Mystery of Old Town"):
 """
     
@@ -210,9 +210,9 @@ async def handle_list_events_callback(update: Update, context: ContextTypes.DEFA
         
         if not events:
             events_text = """
-📋 **Your Quest Events**
+📋 Your Quest Events
 
-🎯 **No events created yet**
+🎯 No events created yet
 
 Start building your first Vilnius quest adventure!
 Create engaging stages with puzzles, challenges, and discoveries around the beautiful city of Vilnius.
@@ -223,9 +223,9 @@ Create engaging stages with puzzles, challenges, and discoveries around the beau
             ]
         else:
             events_text = f"""
-📋 **Your Quest Events**
+📋 Your Quest Events
 
-🎯 **Your Events ({len(events)}):**
+🎯 Your Events ({len(events)}):
 
 """
             keyboard = []
@@ -239,7 +239,7 @@ Create engaging stages with puzzles, challenges, and discoveries around the beau
                 status_emoji = "🏗️" if event.status == 'draft' else "📤" if event.status == 'published' else "🔒"
                 
                 events_text += f"""
-**{i}.** {status_emoji} **{event.title}** ({event.status.title()})
+{i}. {status_emoji} {event.title} ({event.status.title()})
 *{event.description}*
 📊 {stage_count} stages • Mode: Auto
 
@@ -253,7 +253,7 @@ Create engaging stages with puzzles, challenges, and discoveries around the beau
                 ])
             
             events_text += """
-**Commands:**
+Commands:
 • Use `/add_stage <event_id>` to add stages
 • Use `/publish_event <event_id>` to publish
 • Use `/create_session <event_id>` for group play
@@ -276,22 +276,22 @@ async def handle_help_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     query = update.callback_query
     
     help_text = """
-📖 **Quick Help**
+📖 Quick Help
 
-🎯 **Getting Started:**
+🎯 Getting Started:
 1. Create an event with /create_event
 2. Add stages with tasks and challenges  
 3. Publish your event when ready
 4. Create a session in your group
 5. Start the adventure!
 
-**💡 Pro Tips:**
+💡 Pro Tips:
 • Use inline buttons for easier navigation
 • Add me to groups to create sessions
 • All admin operations work in private chat
 • You can run multiple sessions of the same event
 
-**🔗 Useful Commands:**
+🔗 Useful Commands:
 • /create_event - Start building
 • /list_events - View your quests
 • /help - Full command list
@@ -311,14 +311,14 @@ async def handle_get_hint_callback(update: Update, context: ContextTypes.DEFAULT
     query = update.callback_query
     
     hint_message = """
-💡 **Hint #1 for Current Stage**
+💡 Hint #1 for Current Stage
 
 Look for the tallest structure in Cathedral Square. The monument you're seeking has religious significance and overlooks the main square.
 
-**Hint Cost:** -5 points
-**Remaining Hints:** 7/10 available
+Hint Cost: -5 points
+Remaining Hints: 7/10 available
 
-**🔍 Still stuck?**
+🔍 Still stuck?
 The monument commemorates three martyred monks and is visible from most parts of the square.
 """
     
@@ -336,28 +336,28 @@ async def handle_full_progress_callback(update: Update, context: ContextTypes.DE
     query = update.callback_query
     
     progress_message = """
-📈 **Detailed Progress Report**
+📈 Detailed Progress Report
 
-**🎯 Quest:** Vilnius Adventure
-**👥 Team:** 4 active members
+🎯 Quest: Vilnius Adventure
+👥 Team: 4 active members
 
-**📋 Stage Completion:**
+📋 Stage Completion:
 ✅ Stage 1: Cathedral Square (50 pts) - 8 min
 🔄 Stage 2: Uzupis Republic (In Progress) - 15 min
 ⏳ Stage 3: Gediminas Tower (Locked)
 ⏳ Stage 4: Old Town Secrets (Locked)
 ⏳ Stage 5: Final Challenge (Locked)
 
-**📊 Detailed Stats:**
+📊 Detailed Stats:
 • Total Score: 150/500 points
 • Hints Used: 2 (cost: -10 pts)
 • Time Bonuses: +15 pts
 • Average Stage Time: 8 minutes
 
-**🏆 Leaderboard Position:**
+🏆 Leaderboard Position:
 #2 out of 5 active teams
 
-**⏱️ Time Remaining:**
+⏱️ Time Remaining:
 • Stage Deadline: 25 min
 • Quest Deadline: 2h 45min
 """
@@ -412,16 +412,16 @@ async def show_event_editor(query, event_id: str) -> None:
         stages_count = len(stages)
         
         editor_message = f"""
-✏️ **Editing Event #{event_id}: {event.title}**
+✏️ Editing Event #{event_id}: {event.title}
 
-**Current Settings:**
-• **Title:** {event.title}
-• **Description:** {event.description}
-• **Stages:** {stages_count} configured
-• **Status:** {event.status.title()}
-• **Created:** {event.created_at.strftime('%Y-%m-%d %H:%M')}
+Current Settings:
+• Title: {event.title}
+• Description: {event.description}
+• Stages: {stages_count} configured
+• Status: {event.status.title()}
+• Created: {event.created_at.strftime('%Y-%m-%d %H:%M')}
 
-**📝 What would you like to edit?**
+📝 What would you like to edit?
 """
         
         keyboard = [
