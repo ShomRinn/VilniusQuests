@@ -49,6 +49,14 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_session_pause_callback(update, context, data)
     elif data.startswith('session_end_'):
         await handle_session_end_callback(update, context, data)
+    elif data.startswith('session_resume_'):
+        await handle_session_resume_callback(update, context, data)
+    elif data.startswith('session_manage_'):
+        await handle_session_manage_callback(update, context, data)
+    elif data.startswith('session_teams_'):
+        await handle_session_teams_callback(update, context, data)
+    elif data == 'list_sessions':
+        await handle_list_sessions_callback(update, context)
     elif data.startswith('analytics_'):
         await handle_analytics_callback(update, context, data)
     elif data.startswith('leaderboard_'):
@@ -107,6 +115,20 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             await handle_edit_step_timer_callback(update, context, data)
         elif 'edit_step_image_' in data:
             await handle_edit_step_image_callback(update, context, data)
+    elif data.startswith('mode_'):
+        await handle_mode_selection_callback(update, context, data)
+    elif data == 'confirm_event_create':
+        await handle_confirm_event_create_callback(update, context)
+    elif data == 'cancel_event_create':
+        await handle_cancel_event_create_callback(update, context)
+    elif data == 'edit_event_draft':
+        await handle_edit_event_draft_callback(update, context)
+    elif data == 'edit_draft_title':
+        await handle_edit_draft_title_callback(update, context)
+    elif data == 'edit_draft_description':
+        await handle_edit_draft_description_callback(update, context)
+    elif data == 'edit_draft_mode':
+        await handle_edit_draft_mode_callback(update, context)
     elif data.startswith('move_stage_up_'):
         await handle_move_stage_up_callback(update, context, data)
     elif data.startswith('move_stage_down_'):
@@ -824,7 +846,7 @@ async def handle_session_status_callback(update: Update, context: ContextTypes.D
         # Add admin-only buttons for session creator or super admin
         user_id = update.effective_user.id
         session_creator_id = session.settings.get('creator_id') if session.settings else None
-        is_admin = user_id == 1956170809 or user_id == session_creator_id  # Super admin or session creator
+        is_admin = db_manager.is_admin(user_id) or user_id == session_creator_id
         
         if is_admin:
             keyboard.extend([
@@ -1349,6 +1371,34 @@ async def handle_edit_event_info_callback(update: Update, context: ContextTypes.
         event = db_manager.get_event(event_id)
         if not event:
             await query.edit_message_text("❌ Event not found")
+            return
+        
+        # Check if event is published - block editing
+        if event.status == 'published':
+            from bot.i18n import t_with_context
+            
+            blocked_message = f"""
+❌ Cannot Edit Published Event
+
+Event #{event_id} "{event.title}" is already published and cannot be edited.
+
+📋 Published Event Options:
+• View event details
+• Create sessions from this event
+• Duplicate to create a new editable version
+
+What would you like to do?
+"""
+            
+            keyboard = [
+                [InlineKeyboardButton("👁️ View Event", callback_data=f'event_info_{event_id}')],
+                [InlineKeyboardButton("🎮 Create Session", callback_data=f'create_session_{event_id}')],
+                [InlineKeyboardButton("📋 Copy Event", callback_data=f'duplicate_event_{event_id}')],
+                [InlineKeyboardButton("🔙 Back to Events", callback_data='list_events')]
+            ]
+            reply_markup = InlineKeyboardMarkup(keyboard)
+            
+            await query.edit_message_text(blocked_message, reply_markup=reply_markup)
             return
         
         edit_message = f"""
@@ -1903,22 +1953,172 @@ All entered data has been cleared.
 Use /create_event to start over or /start to return to the main menu.
 """)
 
+async def handle_confirm_event_create_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle event creation confirmation."""
+    query = update.callback_query
+    await query.answer()
+    
+    # Create the event from collected data
+    user_data = context.user_data
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        event = db_manager.create_event(
+            title=user_data['event_title'],
+            description=user_data['event_description'],
+            creator_id=update.effective_user.id,
+            mode=user_data['event_mode']
+        )
+        
+        success_message = f"""
+🎉 Event Created Successfully!
+
+📋 Event Details:
+• ID: #{event.id}
+• Title: {event.title}
+• Mode: {event.mode.title()}
+• Status: Draft
+
+🏗️ Next Steps:
+1. Add stages with `/add_stage {event.id}`
+2. Configure tasks and challenges
+3. Publish when ready with `/publish_event {event.id}`
+4. Create sessions to start playing!
+"""
+        
+        # Create interactive buttons
+        keyboard = [
+            [InlineKeyboardButton("➕ Add First Stage", callback_data=f'add_stage_{event.id}')],
+            [InlineKeyboardButton("📋 View All Events", callback_data='list_events')],
+            [InlineKeyboardButton("🏗️ Manage Stages", callback_data=f'event_stages_{event.id}')],
+            [InlineKeyboardButton("📤 Publish Event", callback_data=f'publish_event_{event.id}')]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        
+        # Clear user state
+        user_data.clear()
+        
+        await query.edit_message_text(success_message, reply_markup=reply_markup)
+        
+    except Exception as e:
+        await query.edit_message_text(f"""
+❌ Error Creating Event
+
+There was a problem saving your event to the database.
+Error: {str(e)}
+
+Please try again or contact support.
+""")
+        # Clear user state on error too
+        user_data.clear()
+
+async def handle_cancel_event_create_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle event creation cancellation."""
+    query = update.callback_query
+    await query.answer()
+    
+    # Clear user state
+    context.user_data.clear()
+    
+    await query.edit_message_text("""
+❌ Event Creation Cancelled
+
+The event creation process has been cancelled.
+All entered data has been cleared.
+
+Use /create_event to start over or /start to return to the main menu.
+""")
+
 async def handle_edit_event_draft_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle editing event draft details."""
     query = update.callback_query
     await query.answer()
     
-    await query.edit_message_text("""
+    # Get current event data
+    user_data = context.user_data
+    title = user_data.get('event_title', '')
+    description = user_data.get('event_description', '')
+    mode = user_data.get('event_mode', 'auto')
+    
+    edit_message = f"""
 ✏️ Edit Event Details
 
-Sorry, editing workflow is not yet implemented.
-For now, please:
+Current Title: {title}
+Current Description: {description}
+Current Mode: {mode.title()}
 
-1. Click "Cancel" to abort
-2. Use /create_event to start over with new details
+What would you like to edit?
+"""
+    
+    # Create edit buttons
+    keyboard = [
+        [InlineKeyboardButton("📝 Edit Title", callback_data='edit_draft_title')],
+        [InlineKeyboardButton("📄 Edit Description", callback_data='edit_draft_description')],
+        [InlineKeyboardButton("⚙️ Change Mode", callback_data='edit_draft_mode')],
+        [InlineKeyboardButton("✅ Continue with Current", callback_data='confirm_event_create')],
+        [InlineKeyboardButton("❌ Cancel", callback_data='cancel_event_create')]
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    
+    await query.edit_message_text(edit_message, reply_markup=reply_markup)
 
-This feature will be added in a future update.
+async def handle_edit_draft_title_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle editing draft title."""
+    query = update.callback_query
+    await query.answer()
+    
+    # Set user state for title editing
+    context.user_data['editing_draft_title'] = True
+    
+    await query.edit_message_text("""
+📝 Edit Event Title
+
+Please enter the new title for your event:
+(Minimum 3 characters)
 """)
+
+async def handle_edit_draft_description_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle editing draft description."""
+    query = update.callback_query
+    await query.answer()
+    
+    # Set user state for description editing
+    context.user_data['editing_draft_description'] = True
+    
+    await query.edit_message_text("""
+📄 Edit Event Description
+
+Please enter the new description for your event:
+(Minimum 10 characters)
+""")
+
+async def handle_edit_draft_mode_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle editing draft mode."""
+    query = update.callback_query
+    await query.answer()
+    
+    # Show mode selection
+    message = """
+⚙️ Change Quest Mode
+
+Choose how answers will be validated:
+
+🤖 Auto - Automatic text/number checking
+👤 Manual - Admin approves each answer  
+🔄 Mixed - Some auto, some manual stages
+"""
+    
+    # Create mode selection buttons
+    keyboard = [
+        [InlineKeyboardButton("🤖 Auto Mode", callback_data='mode_auto')],
+        [InlineKeyboardButton("👤 Manual Mode", callback_data='mode_manual')],
+        [InlineKeyboardButton("🔄 Mixed Mode", callback_data='mode_mixed')]
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    
+    await query.edit_message_text(message, reply_markup=reply_markup)
 
 async def handle_confirm_stage_create_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle stage creation confirmation."""
@@ -3749,3 +3949,305 @@ Error: {str(e)}
 
 Please try again or contact support.
 """)
+
+async def handle_session_resume_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle session resume callback."""
+    query = update.callback_query
+    
+    # Extract session_id from callback data
+    session_id = int(data.split('_')[-1])
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Check permissions
+        user_id = update.effective_user.id
+        session = db_manager.get_session_by_id(session_id)
+        if not session:
+            await query.edit_message_text("❌ Session not found")
+            return
+        
+        session_creator_id = session.settings.get('creator_id') if session.settings else None
+        if not db_manager.is_admin(user_id) and user_id != session_creator_id:
+            await query.edit_message_text("❌ You don't have permission to manage this session")
+            return
+        
+        success = db_manager.resume_session(session_id)
+        
+        if success:
+            await query.edit_message_text(f"""
+▶️ Session Resumed
+
+Session #{session_id} has been resumed successfully.
+
+• Teams can now submit answers again
+• Progress continues from where it left off
+• All timers are restarted
+
+Session is now active!
+""")
+        else:
+            await query.edit_message_text("❌ Failed to resume session")
+            
+    except Exception as e:
+        await query.edit_message_text(f"❌ Error resuming session: {str(e)}")
+
+async def handle_session_manage_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle session management callback."""
+    query = update.callback_query
+    
+    # Extract session_id from callback data
+    session_id = int(data.split('_')[-1])
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Check permissions
+        user_id = update.effective_user.id
+        session = db_manager.get_session_by_id(session_id)
+        if not session:
+            await query.edit_message_text("❌ Session not found")
+            return
+        
+        session_creator_id = session.settings.get('creator_id') if session.settings else None
+        if not db_manager.is_admin(user_id) and user_id != session_creator_id:
+            await query.edit_message_text("❌ You don't have permission to manage this session")
+            return
+        
+        # Get session details
+        event_version = db_manager.get_event_version(session.event_version_id)
+        event_data = event_version.snapshot_data['event']
+        teams = db_manager.get_teams(session.id)
+        
+        manage_text = f"""
+🎮 Session Management
+
+📊 Session #{session_id}
+Event: {event_data['title']}
+Status: {session.status.title()}
+Teams: {len(teams)} registered
+
+🛠️ Management Options:
+"""
+        
+        keyboard = [
+            [InlineKeyboardButton("📊 Session Status", callback_data=f'session_status_{session_id}')],
+            [InlineKeyboardButton("👥 Teams", callback_data=f'session_teams_{session_id}')],
+            [InlineKeyboardButton("🏆 Leaderboard", callback_data=f'leaderboard_score_{session_id}')]
+        ]
+        
+        # Add status-specific buttons
+        if session.status == 'running':
+            keyboard.append([InlineKeyboardButton("⏸️ Pause Session", callback_data=f'session_pause_{session_id}')])
+        elif session.status == 'paused':
+            keyboard.append([InlineKeyboardButton("▶️ Resume Session", callback_data=f'session_resume_{session_id}')])
+        
+        if session.status in ['running', 'paused']:
+            keyboard.append([InlineKeyboardButton("🏁 End Session", callback_data=f'session_end_{session_id}')])
+        
+        keyboard.append([InlineKeyboardButton("🔙 Back to Sessions", callback_data='list_sessions')])
+        
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        await query.edit_message_text(manage_text, reply_markup=reply_markup)
+        
+    except Exception as e:
+        await query.edit_message_text(f"❌ Error loading session management: {str(e)}")
+
+async def handle_session_teams_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle session teams callback."""
+    query = update.callback_query
+    
+    # Extract session_id from callback data
+    session_id = int(data.split('_')[-1])
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        session = db_manager.get_session_by_id(session_id)
+        if not session:
+            await query.edit_message_text("❌ Session not found")
+            return
+        
+        # Get teams
+        teams = db_manager.get_teams(session.id)
+        
+        if not teams:
+            await query.edit_message_text(f"""
+👥 Session Teams
+
+Session #{session_id} has no teams yet.
+
+Teams will appear here once players join the session.
+""")
+            return
+        
+        # Get event details
+        event_version = db_manager.get_event_version(session.event_version_id)
+        event_data = event_version.snapshot_data['event']
+        
+        teams_text = f"""
+👥 Session Teams
+
+📊 Session #{session_id}
+Event: {event_data['title']}
+Teams: {len(teams)} registered
+
+🏆 Team Leaderboard:
+"""
+        
+        # Sort teams by score
+        teams.sort(key=lambda t: t.total_score, reverse=True)
+        
+        for i, team in enumerate(teams, 1):
+            # Position emoji
+            if i == 1:
+                position = "🥇"
+            elif i == 2:
+                position = "🥈"
+            elif i == 3:
+                position = "🥉"
+            else:
+                position = f"{i}."
+            
+            # Status emoji
+            status_emoji = "✅" if team.status == 'completed' else "🎯" if team.status == 'active' else "❌"
+            
+            # Member count
+            member_count = len(team.members) if team.members else 0
+            
+            teams_text += f"""
+{position} {team.name} {status_emoji}
+   Score: {team.total_score} pts • Stage: {team.current_stage_index}
+   Members: {member_count} • Status: {team.status.title()}
+"""
+        
+        keyboard = [
+            [InlineKeyboardButton("🔄 Refresh", callback_data=f'session_teams_{session_id}')],
+            [InlineKeyboardButton("📊 Session Status", callback_data=f'session_status_{session_id}')],
+            [InlineKeyboardButton("🏆 Full Leaderboard", callback_data=f'leaderboard_score_{session_id}')],
+            [InlineKeyboardButton("🔙 Back to Session", callback_data=f'session_manage_{session_id}')]
+        ]
+        
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        await query.edit_message_text(teams_text, reply_markup=reply_markup)
+        
+    except Exception as e:
+        await query.edit_message_text(f"❌ Error loading session teams: {str(e)}")
+
+async def handle_list_sessions_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle list sessions callback."""
+    query = update.callback_query
+    user_id = update.effective_user.id
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Get sessions created by this user
+        sessions = db_manager.get_sessions_by_creator(user_id)
+        
+        if not sessions:
+            await query.edit_message_text("""
+📊 Your Sessions
+
+🎮 No sessions created yet
+
+Create your first session:
+1. Use `/create_session <event_id>` to create a session
+2. Add bot to your group chat
+3. Use `/session_start session:<id>` to start playing
+""")
+            return
+        
+        sessions_text = f"""
+📊 Your Sessions ({len(sessions)})
+
+"""
+        
+        keyboard = []
+        
+        for session in sessions:
+            # Get event details
+            event_version = db_manager.get_event_version(session.event_version_id)
+            event_title = event_version.snapshot_data['event']['title']
+            
+            # Get team count
+            teams = db_manager.get_teams(session.id)
+            team_count = len(teams)
+            
+            # Status emoji
+            status_emoji = {
+                'ready': '🟡',
+                'running': '🟢', 
+                'paused': '🟠',
+                'finished': '🔴'
+            }.get(session.status, '⚪')
+            
+            sessions_text += f"""
+{session.id}. {status_emoji} {event_title}
+   Status: {session.status.title()} • Teams: {team_count}
+   Chat: {session.tg_chat_id} • Created: {session.created_at.strftime('%m-%d %H:%M')}
+"""
+            
+            keyboard.append([
+                InlineKeyboardButton(f"📊 Session #{session.id}", callback_data=f'session_status_{session.id}'),
+                InlineKeyboardButton(f"🎮 Manage", callback_data=f'session_manage_{session.id}')
+            ])
+        
+        keyboard.append([InlineKeyboardButton("🔙 Back to Menu", callback_data='back_to_start')])
+        
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        await query.edit_message_text(sessions_text, reply_markup=reply_markup)
+        
+    except Exception as e:
+        await query.edit_message_text(f"❌ Error loading sessions: {str(e)}")
+
+async def handle_mode_selection_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle mode selection callback."""
+    query = update.callback_query
+    await query.answer()
+    
+    user_data = context.user_data
+    
+    # Extract mode from callback data
+    if data == 'mode_auto':
+        mode = 'auto'
+    elif data == 'mode_manual':
+        mode = 'manual'
+    elif data == 'mode_mixed':
+        mode = 'mixed'
+    else:
+        await query.edit_message_text("❌ Invalid mode selection")
+        return
+    
+    # Store mode and move to confirmation
+    user_data['event_mode'] = mode
+    user_data['event_step'] = 'confirm'
+    
+    # Show summary and confirm
+    title = user_data.get('event_title', '')
+    description = user_data.get('event_description', '')
+    
+    summary = f"""
+📋 Step 4/4: Confirm Event Creation
+
+Title: {title}
+Description: {description}  
+Mode: {mode.title()}
+
+✅ Create this event?
+"""
+    
+    # Create confirmation buttons
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    keyboard = [
+        [InlineKeyboardButton("✅ Yes, Create Event", callback_data='confirm_event_create')],
+        [InlineKeyboardButton("❌ Cancel", callback_data='cancel_event_create')],
+        [InlineKeyboardButton("✏️ Edit Details", callback_data='edit_event_draft')]
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    
+    await query.edit_message_text(summary, reply_markup=reply_markup)

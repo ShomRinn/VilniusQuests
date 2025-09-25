@@ -8,7 +8,7 @@ from datetime import datetime
 from sqlalchemy import create_engine, func
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-from .models import Base, Event, Stage, Session as QuestSession, Team, Attempt, Score, EventVersion, HintUsage
+from .models import Base, User, Event, Stage, Session as QuestSession, Team, Player, Attempt, Score, EventVersion, HintUsage
 
 logger = logging.getLogger(__name__)
 
@@ -676,7 +676,7 @@ class DatabaseManager:
             }
     
     # Session lifecycle operations
-    def create_session_from_event(self, event_id: int, chat_id: int, creator_id: int) -> QuestSession:
+    def create_session_from_event(self, event_id: int, creator_id: int) -> QuestSession:
         """Create a new session from a published event."""
         with self.get_session() as db_session:
             from datetime import datetime
@@ -702,12 +702,13 @@ class DatabaseManager:
             # Generate unique session code
             session_code = secrets.token_urlsafe(8)[:8].upper()
             
-            # Create session
+            # Create session with status='ready', current_stage_index=1, tg_chat_id=None
             new_session = QuestSession(
                 event_version_id=event_version.id,
-                tg_chat_id=chat_id,
+                tg_chat_id=None,  # Will be set when session is started
                 name=f"Session for Event {event_id}",
                 status='ready',
+                current_stage_index=1,  # Start at stage 1
                 settings={
                     'max_teams': 10,
                     'hint_delay_minutes': 5,
@@ -724,21 +725,22 @@ class DatabaseManager:
             
             return new_session
     
-    def start_session(self, session_id: int, chat_id: int) -> QuestSession:
+    def start_session(self, session_id: int, tg_chat_id: int) -> QuestSession:
         """Start a session in a specific chat."""
-        with self.get_session() as session:
+        with self.get_session() as db_session:
             from datetime import datetime
             
-            session_obj = session.query(QuestSession).filter(QuestSession.id == session_id).first()
+            session_obj = db_session.query(QuestSession).filter(QuestSession.id == session_id).first()
             if not session_obj:
                 raise ValueError(f"Session {session_id} not found")
             
-            session_obj.chat_id = chat_id
+            # Update session with chat ID and start it
+            session_obj.tg_chat_id = tg_chat_id
             session_obj.status = 'running'
             session_obj.started_at = datetime.utcnow()
             
-            session.commit()
-            session.refresh(session_obj)
+            db_session.commit()
+            db_session.refresh(session_obj)
             
             return session_obj
     
@@ -772,8 +774,8 @@ class DatabaseManager:
             session.commit()
             return True
     
-    def finish_session(self, session_id: int) -> bool:
-        """Finish a session."""
+    def end_session(self, session_id: int) -> bool:
+        """End a session."""
         with self.get_session() as session:
             from datetime import datetime
             
@@ -785,6 +787,25 @@ class DatabaseManager:
             session_obj.finished_at = datetime.utcnow()
             session.commit()
             return True
+
+    def get_sessions_by_creator(self, creator_id: int) -> list:
+        """Get all sessions created by a specific user."""
+        with self.get_session() as session:
+            return session.query(QuestSession).filter(
+                QuestSession.settings['creator_id'].astext.cast(Integer) == creator_id
+            ).order_by(QuestSession.created_at.desc()).all()
+
+    def get_sessions_by_event(self, event_id: int) -> list:
+        """Get all sessions for a specific event."""
+        with self.get_session() as session:
+            return session.query(QuestSession).join(EventVersion).filter(
+                EventVersion.event_id == event_id
+            ).order_by(QuestSession.created_at.desc()).all()
+
+    def get_session_by_id(self, session_id: int) -> QuestSession:
+        """Get a session by its ID."""
+        with self.get_session() as session:
+            return session.query(QuestSession).filter(QuestSession.id == session_id).first()
     
     # Team management operations
     def create_team(self, session_id: int, name: str, creator_user_id: int) -> 'Team':
@@ -1199,33 +1220,6 @@ class DatabaseManager:
             session.commit()
             return True
     
-    def is_admin(self, user_id: int, required_role: str = 'moderator') -> bool:
-        """Check if user has admin permissions."""
-        with self.get_session() as session:
-            # Check for admin role assignment
-            admin_assignment = session.query(AuditLog).filter(
-                AuditLog.action == 'admin_role_assigned',
-                AuditLog.target_id == user_id
-            ).order_by(AuditLog.timestamp.desc()).first()
-            
-            if not admin_assignment:
-                return False
-            
-            # Check if role was later removed
-            role_removal = session.query(AuditLog).filter(
-                AuditLog.action == 'admin_role_removed',
-                AuditLog.target_id == user_id,
-                AuditLog.timestamp > admin_assignment.timestamp
-            ).first()
-            
-            if role_removal:
-                return False
-            
-            # Check role level (super_admin > admin > moderator)
-            role_hierarchy = {'super_admin': 3, 'admin': 2, 'moderator': 1}
-            user_role = admin_assignment.metadata.get('role', 'moderator')
-            
-            return role_hierarchy.get(user_role, 0) >= role_hierarchy.get(required_role, 1)
     
     def get_admin_role(self, user_id: int) -> str:
         """Get user's admin role."""
@@ -1895,6 +1889,10 @@ class DatabaseManager:
             logger.error(f"Error updating event {event_id}: {e}")
             return False
     
+    def update_event_basic(self, event_id: int, title: str, description: str) -> bool:
+        """Update event basic information (title and description)."""
+        return self.update_event(event_id, title, description)
+    
     def update_stage_materials(self, stage_id: int, materials: dict) -> bool:
         """Update stage materials (images, files, etc.)."""
         try:
@@ -2139,6 +2137,152 @@ class DatabaseManager:
             raise ValueError("Event description cannot be empty")
         
         logger.info("Import data validation completed successfully")
+
+    def ensure_user(self, user_id: int, username: str = None) -> User:
+        """Ensure user exists in database, create if not found."""
+        with self.get_session() as session:
+            # Try to find existing user
+            user = session.query(User).filter(User.user_id == user_id).first()
+            
+            if not user:
+                # Create new user
+                user = User(
+                    user_id=user_id,
+                    username=username,
+                    is_admin=False
+                )
+                session.add(user)
+                session.commit()
+                logger.info(f"Created new user: {user_id}")
+            else:
+                # Update username if provided and different
+                if username and user.username != username:
+                    user.username = username
+                    session.commit()
+                    logger.info(f"Updated username for user: {user_id}")
+            
+            return user
+
+    def set_admin(self, user_id: int, is_admin: bool) -> None:
+        """Set admin status for a user."""
+        with self.get_session() as session:
+            user = session.query(User).filter(User.user_id == user_id).first()
+            if user:
+                user.is_admin = is_admin
+                session.commit()
+                logger.info(f"Set admin status for user {user_id}: {is_admin}")
+            else:
+                logger.warning(f"User {user_id} not found when setting admin status")
+
+    def is_admin(self, user_id: int) -> bool:
+        """Check if user has admin permissions."""
+        with self.get_session() as session:
+            user = session.query(User).filter(User.user_id == user_id).first()
+            if user:
+                return user.is_admin
+            return False
+
+    # Player join functionality
+    def join_session(self, session_id: int, user_id: int, username: str = None, first_name: str = None) -> Player:
+        """Join a session as a player."""
+        with self.get_session() as db_session:
+            # Check if session exists and is active
+            session_obj = db_session.query(QuestSession).filter(QuestSession.id == session_id).first()
+            if not session_obj:
+                raise ValueError(f"Session {session_id} not found")
+            
+            if session_obj.status not in ['running', 'paused']:
+                raise ValueError(f"Session {session_id} is not active (status: {session_obj.status})")
+            
+            # Check if player already joined
+            existing_player = db_session.query(Player).filter(
+                Player.session_id == session_id,
+                Player.user_id == user_id
+            ).first()
+            
+            if existing_player:
+                return existing_player  # Already joined
+            
+            # Get or create default team
+            default_team = self._get_or_create_default_team(session_id, db_session)
+            
+            # Create player
+            player = Player(
+                session_id=session_id,
+                team_id=default_team.id,
+                user_id=user_id,
+                username=username,
+                first_name=first_name,
+                status='active'
+            )
+            
+            db_session.add(player)
+            db_session.commit()
+            db_session.refresh(player)
+            
+            # Update team members list
+            self._update_team_members(default_team.id, db_session)
+            
+            return player
+    
+    def _get_or_create_default_team(self, session_id: int, db_session) -> Team:
+        """Get or create a default team for the session."""
+        # Look for existing default team
+        default_team = db_session.query(Team).filter(
+            Team.session_id == session_id,
+            Team.name == 'Default Team'
+        ).first()
+        
+        if not default_team:
+            # Create default team
+            default_team = Team(
+                session_id=session_id,
+                name='Default Team',
+                tg_chat_id=None,  # Will be set when session starts
+                members=[],  # Empty initially
+                current_stage_index=1,
+                total_score=0
+            )
+            db_session.add(default_team)
+            db_session.commit()
+            db_session.refresh(default_team)
+        
+        return default_team
+    
+    def _update_team_members(self, team_id: int, db_session):
+        """Update team members list from Player records."""
+        # Get all players in this team
+        players = db_session.query(Player).filter(
+            Player.team_id == team_id,
+            Player.status == 'active'
+        ).all()
+        
+        # Update team members list
+        team = db_session.query(Team).filter(Team.id == team_id).first()
+        if team:
+            team.members = [player.user_id for player in players]
+            db_session.commit()
+    
+    def get_session_players(self, session_id: int) -> list:
+        """Get all players in a session."""
+        with self.get_session() as session:
+            return session.query(Player).filter(
+                Player.session_id == session_id,
+                Player.status == 'active'
+            ).all()
+    
+    def get_player_by_session_and_user(self, session_id: int, user_id: int) -> Player:
+        """Get a player by session and user ID."""
+        with self.get_session() as session:
+            return session.query(Player).filter(
+                Player.session_id == session_id,
+                Player.user_id == user_id
+            ).first()
+    
+    def get_team_by_id(self, team_id: int) -> Team:
+        """Get a team by its ID."""
+        with self.get_session() as session:
+            return session.query(Team).filter(Team.id == team_id).first()
 
     def close(self):
         """Close database connections."""

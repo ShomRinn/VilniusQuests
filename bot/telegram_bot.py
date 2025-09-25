@@ -71,27 +71,14 @@ class VilniusQuestsBot:
         self.application.add_handler(CommandHandler("create_session", create_session_command))
         self.application.add_handler(CommandHandler("session_start", session_start_command))
         self.application.add_handler(CommandHandler("session_status", session_status_command))
-        self.application.add_handler(CommandHandler("join", join_team_command))
+        self.application.add_handler(CommandHandler("join", join_command))
         
-        # Phase 4: Admin commands
-        self.application.add_handler(CommandHandler("admin", admin_command))
-        self.application.add_handler(CommandHandler("admin_sessions", admin_sessions_command))
-        self.application.add_handler(CommandHandler("admin_teams", admin_teams_command))
-        self.application.add_handler(CommandHandler("admin_users", admin_users_command))
-        self.application.add_handler(CommandHandler("admin_roles", admin_roles_command))
-        self.application.add_handler(CommandHandler("admin_audit", admin_audit_command))
-        self.application.add_handler(CommandHandler("admin_analytics", admin_analytics_command))
+        # Language switching
+        self.application.add_handler(CommandHandler("set_lang", set_lang_command))
         
-        # Phase 6: Analytics, leaderboards, and data export
-        from handlers.command_handlers import analytics_command, leaderboard_command, export_command
-        self.application.add_handler(CommandHandler("analytics", analytics_command))
-        self.application.add_handler(CommandHandler("leaderboard", leaderboard_command))
-        self.application.add_handler(CommandHandler("export", export_command))
-        
-        # Quest Import/Export commands
-        from handlers.import_export_commands import export_quest_command, import_quest_command
-        self.application.add_handler(CommandHandler("export_quest", export_quest_command))
-        self.application.add_handler(CommandHandler("import_quest", import_quest_command))
+        # Optional: Analytics and leaderboards (if functional)
+        # from handlers.command_handlers import leaderboard_command
+        # self.application.add_handler(CommandHandler("leaderboard", leaderboard_command))
         
         # Callback query handlers for inline keyboards
         self.application.add_handler(CallbackQueryHandler(button_callback))

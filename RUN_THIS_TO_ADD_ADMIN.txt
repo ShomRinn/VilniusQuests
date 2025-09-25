@@ -1,0 +1,37 @@
+MANUAL ADMIN ADDITION INSTRUCTIONS
+=====================================
+
+Due to terminal invisible character issues, please run these commands manually:
+
+OPTION 1: Run the direct script
+-------------------------------
+1. Open a new Command Prompt or PowerShell
+2. Navigate to your project folder: cd C:\Users\demid\PycharmProjects\VilniusQuests
+3. Run: python add_admin_direct.py
+
+OPTION 2: Use the toggle script
+-------------------------------
+1. Open a new Command Prompt or PowerShell  
+2. Navigate to your project folder: cd C:\Users\demid\PycharmProjects\VilniusQuests
+3. Run: python scripts/toggle_admin.py 1956170809 --on
+
+OPTION 3: Direct database access (if using Docker)
+-------------------------------------------------
+1. Find your PostgreSQL container: docker ps
+2. Connect to database: docker exec -it <container_name> psql -U vilniusquests_user -d vilniusquests
+3. Run SQL: UPDATE users SET is_admin = TRUE WHERE telegram_id = 1956170809;
+4. Exit: \q
+
+USER DETAILS:
+- Telegram ID: 1956170809
+- Username: @ShomRinn  
+- First Name: Heorhi
+- Language: English
+
+After running any of these options, the user will have admin access to:
+- /create_event
+- /create_session
+- /publish_event
+- /session_start
+- /session_status
+- All other admin commands

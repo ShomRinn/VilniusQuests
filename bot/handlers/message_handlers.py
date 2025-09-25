@@ -36,6 +36,16 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         await handle_event_editing_step(update, context, text)
         return
     
+    # Check if user is editing draft title
+    if user_data.get('editing_draft_title'):
+        await handle_draft_title_edit(update, context, text)
+        return
+    
+    # Check if user is editing draft description
+    if user_data.get('editing_draft_description'):
+        await handle_draft_description_edit(update, context, text)
+        return
+    
     # Check if user is editing a stage field
     if user_data.get('editing_field'):
         await handle_field_editing_step(update, context, text)
@@ -62,20 +72,38 @@ async def handle_event_creation_step(update: Update, context: ContextTypes.DEFAU
     step = user_data.get('event_step')
     
     if step == 'title':
+        # Validate title length
+        if len(text.strip()) < 3:
+            await update.message.reply_text("""
+❌ Title Too Short
+
+Please enter a title with at least 3 characters.
+""")
+            return
+        
         # Store title and move to description
-        user_data['event_title'] = text
+        user_data['event_title'] = text.strip()
         user_data['event_step'] = 'description'
         
         await update.message.reply_text(f"""
-✅ Title saved: {text}
+✅ Title saved: {text.strip()}
 
 Step 2/4: Event Description
 Write a brief description of your quest (what players will experience):
 """)
     
     elif step == 'description':
+        # Validate description length
+        if len(text.strip()) < 10:
+            await update.message.reply_text("""
+❌ Description Too Short
+
+Please enter a description with at least 10 characters.
+""")
+            return
+        
         # Store description and move to mode selection
-        user_data['event_description'] = text
+        user_data['event_description'] = text.strip()
         user_data['event_step'] = 'mode'
         
         message = f"""
@@ -1980,3 +2008,71 @@ async def show_import_preview(update: Update, context: ContextTypes.DEFAULT_TYPE
     reply_markup = InlineKeyboardMarkup(keyboard)
     
     await update.message.reply_text(preview_message, reply_markup=reply_markup)
+
+async def handle_draft_title_edit(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str) -> None:
+    """Handle editing draft title."""
+    user_data = context.user_data
+    
+    # Validate title length
+    if len(text.strip()) < 3:
+        await update.message.reply_text("""
+❌ Title Too Short
+
+Please enter a title with at least 3 characters.
+""")
+        return
+    
+    # Update title in user data
+    user_data['event_title'] = text.strip()
+    user_data.pop('editing_draft_title', None)
+    
+    # Show confirmation and continue to description step
+    await update.message.reply_text(f"""
+✅ Title Updated: {text.strip()}
+
+Step 2/4: Event Description
+Write a brief description of your quest (what players will experience):
+""")
+    
+    # Update step
+    user_data['event_step'] = 'description'
+
+async def handle_draft_description_edit(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str) -> None:
+    """Handle editing draft description."""
+    user_data = context.user_data
+    
+    # Validate description length
+    if len(text.strip()) < 10:
+        await update.message.reply_text("""
+❌ Description Too Short
+
+Please enter a description with at least 10 characters.
+""")
+        return
+    
+    # Update description in user data
+    user_data['event_description'] = text.strip()
+    user_data.pop('editing_draft_description', None)
+    
+    # Show confirmation and continue to mode selection
+    await update.message.reply_text(f"""
+✅ Description Updated: {text.strip()[:100]}{"..." if len(text.strip()) > 100 else ""}
+
+Step 3/4: Quest Mode
+Choose how answers will be validated:
+""")
+    
+    # Create mode selection buttons
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    keyboard = [
+        [InlineKeyboardButton("🤖 Auto Mode", callback_data='mode_auto')],
+        [InlineKeyboardButton("👤 Manual Mode", callback_data='mode_manual')],
+        [InlineKeyboardButton("🔄 Mixed Mode", callback_data='mode_mixed')]
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    
+    await update.message.reply_text("""
+🤖 Auto - Automatic text/number checking
+👤 Manual - Admin approves each answer  
+🔄 Mixed - Some auto, some manual stages
+""", reply_markup=reply_markup)

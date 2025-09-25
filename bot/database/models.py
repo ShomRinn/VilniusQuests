@@ -9,6 +9,18 @@ from datetime import datetime
 
 Base = declarative_base()
 
+class User(Base):
+    """User model for storing user information and admin status."""
+    __tablename__ = 'users'
+    
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, nullable=False, unique=True)  # Telegram user ID
+    username = Column(String(255))  # Telegram username
+    first_name = Column(String(255))  # Telegram first name
+    is_admin = Column(Boolean, default=False)  # Admin status
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
 class Event(Base):
     """Quest event model."""
     __tablename__ = 'events'
@@ -89,7 +101,7 @@ class Session(Base):
     
     id = Column(Integer, primary_key=True)
     event_version_id = Column(Integer, ForeignKey('event_versions.id'), nullable=False)
-    tg_chat_id = Column(Integer, nullable=False)  # Telegram group chat ID
+    tg_chat_id = Column(Integer, nullable=True)  # Telegram group chat ID (set when session starts)
     name = Column(String(255))
     status = Column(String(20), default='ready')  # ready, running, paused, finished, aborted
     current_stage_index = Column(Integer, default=0)
@@ -108,7 +120,29 @@ class Session(Base):
     # Relationships
     event_version = relationship("EventVersion", back_populates="sessions")
     teams = relationship("Team", back_populates="session", cascade="all, delete-orphan")
+    players = relationship("Player", back_populates="session", cascade="all, delete-orphan")
     attempts = relationship("Attempt", back_populates="session")
+
+class Player(Base):
+    """Player model for tracking players in sessions."""
+    __tablename__ = 'players'
+    
+    id = Column(Integer, primary_key=True)
+    session_id = Column(Integer, ForeignKey('sessions.id'), nullable=False)
+    team_id = Column(Integer, ForeignKey('teams.id'), nullable=True)  # Can be null initially
+    user_id = Column(Integer, nullable=False)  # Telegram user ID
+    username = Column(String(255))  # Telegram username
+    first_name = Column(String(255))  # Telegram first name
+    
+    # Player status
+    status = Column(String(20), default='active')  # active, inactive, left
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relationships
+    session = relationship("Session", back_populates="players")
+    team = relationship("Team", back_populates="players")
 
 class Team(Base):
     """Team model (usually one per group, but can be multiple)."""
@@ -131,6 +165,7 @@ class Team(Base):
     
     # Relationships
     session = relationship("Session", back_populates="teams")
+    players = relationship("Player", back_populates="team", cascade="all, delete-orphan")
     attempts = relationship("Attempt", back_populates="team", cascade="all, delete-orphan")
     scores = relationship("Score", back_populates="team", cascade="all, delete-orphan")
 

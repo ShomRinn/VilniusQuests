@@ -1,6 +1,6 @@
-# VilniusQuests
+# VilniusQuests Telegram Bot
 
-A Python application for exploring and managing quests in Vilnius.
+A Telegram bot for creating and managing quest events and sessions in Vilnius.
 
 ## 🚀 Quick Start
 
@@ -8,10 +8,11 @@ A Python application for exploring and managing quests in Vilnius.
 
 - Python 3.8 or higher
 - pip (Python package installer)
+- Telegram Bot Token (from @BotFather)
 
 ### Installation
 
-1. **Clone the repository** (if using version control):
+1. **Clone the repository**:
    ```bash
    git clone <repository-url>
    cd VilniusQuests
@@ -38,45 +39,193 @@ A Python application for exploring and managing quests in Vilnius.
    # Copy the example environment file
    cp env.example .env
    
-   # Edit .env with your actual configuration values
-   # (Use your preferred text editor)
+   # Edit .env with your bot token and database settings
    notepad .env  # Windows
    # or
    nano .env     # macOS/Linux
    ```
 
-5. **Run the application**:
+5. **Run the bot**:
    ```bash
-   python main.py
+   python run_bot.py
    ```
+
+### Docker Setup (Alternative)
+
+1. **Build and run with Docker**:
+   ```bash
+   docker-compose up --build
+   ```
+
+2. **Or use the provided scripts**:
+   ```bash
+   # Windows
+   rebuild_docker.bat
+   
+   # PowerShell
+   rebuild_docker.ps1
+   ```
+
+## 🔧 Database Migration for Admin Roles
+
+### SQLite (Default)
+The User table with `is_admin` field will be created automatically when you first run the bot.
+
+### PostgreSQL (Docker)
+If you're using PostgreSQL in Docker, you may need to manually add the `is_admin` column:
+
+```sql
+-- Connect to your PostgreSQL database and run:
+ALTER TABLE users ADD COLUMN is_admin BOOLEAN DEFAULT FALSE;
+
+-- To grant admin access to a specific user (replace USER_ID with actual Telegram user ID):
+UPDATE users SET is_admin = TRUE WHERE user_id = USER_ID;
+```
+
+### Developer Admin Toggle
+For development/testing, use the provided utility script:
+
+```bash
+# Check user admin status
+python scripts/toggle_admin.py USER_ID --status
+
+# Grant admin access
+python scripts/toggle_admin.py USER_ID --on
+
+# Remove admin access  
+python scripts/toggle_admin.py USER_ID --off
+```
+
+**Note**: The user must interact with the bot first to be created in the database.
+
+## 🐳 Docker & Admin Toggle
+
+### Accessing PostgreSQL Container
+
+When using Docker with PostgreSQL, you can directly access the database to toggle admin status:
+
+1. **Find the PostgreSQL container**:
+   ```bash
+   docker ps
+   ```
+   Look for a container with PostgreSQL (usually named something like `vilniusquests_postgres` or similar).
+
+2. **Access the PostgreSQL container**:
+   ```bash
+   docker exec -it <pg_container_name> psql -U vilniusquests_user -d vilniusquests
+   ```
+   
+   Replace `<pg_container_name>` with the actual container name from step 1.
+
+3. **Grant admin access to a user**:
+   ```sql
+   UPDATE users SET is_admin = TRUE 
+   WHERE user_id = <YOUR_TELEGRAM_ID>;
+   ```
+   
+   Replace `<YOUR_TELEGRAM_ID>` with your actual Telegram user ID.
+
+4. **Verify the change**:
+   ```sql
+   SELECT user_id, username, is_admin FROM users WHERE user_id = <YOUR_TELEGRAM_ID>;
+   ```
+
+5. **Exit PostgreSQL**:
+   ```sql
+   \q
+   ```
+
+### Alternative: Using the Toggle Script
+
+If you prefer not to access the database directly, use the provided script:
+
+```bash
+# Make sure the bot has run at least once to create the user
+python scripts/toggle_admin.py <YOUR_TELEGRAM_ID> --on
+
+# Check admin status
+python scripts/toggle_admin.py <YOUR_TELEGRAM_ID> --status
+```
 
 ## 📁 Project Structure
 
 ```
 VilniusQuests/
-├── bot/                    # Bot-related code (if applicable)
-├── main.py                 # Main application entry point
-├── requirements.txt        # Production dependencies
-├── requirements-dev.txt    # Development dependencies
-├── env.example            # Environment variables template
-├── .env                   # Your local environment variables (not tracked in git)
-├── .gitignore            # Git ignore patterns
-└── README.md             # This file
+├── bot/                           # Bot core modules
+│   ├── database/                  # Database models and manager
+│   │   ├── models.py             # SQLAlchemy models
+│   │   └── db_manager.py         # Database operations
+│   ├── handlers/                  # Command and message handlers
+│   │   ├── command_handlers.py   # Bot commands
+│   │   ├── callback_handlers.py # Inline button callbacks
+│   │   └── message_handlers.py  # Text message processing
+│   ├── i18n.py                   # Internationalization
+│   └── telegram_bot.py           # Bot application setup
+├── scripts/                       # Utility scripts
+│   └── toggle_admin.py           # Admin role management
+├── run_bot.py                     # Main entry point
+├── requirements.txt               # Production dependencies
+├── requirements-dev.txt           # Development dependencies
+├── env.example                    # Environment variables template
+├── docker-compose.yml             # Docker configuration
+├── Dockerfile                     # Docker image definition
+└── README.md                      # This file
 ```
 
 ## ⚙️ Configuration
 
-The application uses environment variables for configuration. Key variables include:
+The bot uses environment variables for configuration. Key variables include:
 
-- `APP_NAME`: Application name (default: VilniusQuests)
-- `APP_VERSION`: Application version (default: 1.0.0)
-- `APP_DEBUG`: Debug mode (default: False)
-- `APP_PORT`: Application port (default: 8000)
-- `DATABASE_URL`: Database connection string
-- `SECRET_KEY`: Secret key for encryption
-- `API_KEY`: API key for external services
+- `BOT_TOKEN`: Telegram bot token (required)
+- `DATABASE_URL`: Database connection string (default: SQLite)
+- `ADMIN_USER_IDS`: Comma-separated list of admin user IDs (optional)
+- `LOG_LEVEL`: Logging level (DEBUG, INFO, WARNING, ERROR)
 
-See `env.example` for a complete list of configuration options.
+### Environment Variables
+
+Copy `env.example` to `.env` and configure:
+
+```bash
+# Required
+BOT_TOKEN=your_telegram_bot_token_here
+
+# Optional
+DATABASE_URL=sqlite:///./vilniusquests.db
+ADMIN_USER_IDS=123456789,987654321
+LOG_LEVEL=INFO
+```
+
+### Getting a Bot Token
+
+1. Message @BotFather on Telegram
+2. Use `/newbot` command
+3. Follow the instructions to create your bot
+4. Copy the token to your `.env` file
+
+## 🤖 Bot Commands
+
+### Admin Commands (Private Chat)
+- `/start` - Initialize bot
+- `/help` - Show available commands
+- `/create_event` - Create a new quest event
+- `/list_events` - View your events
+- `/publish_event <id>` - Publish event for sessions
+- `/add_stage <event_id>` - Add stage to event
+- `/edit_stage <event_id> <stage_id>` - Edit a stage
+- `/list_stages <event_id>` - View event stages
+- `/delete_stage <event_id> <stage_id>` - Remove a stage
+- `/duplicate_stage <event_id> <stage_id>` - Copy a stage
+- `/create_session <event_id>` - Create a session
+- `/session_start session:<id>` - Start existing session
+- `/session_start event:<id>` - Create and start new session
+- `/session_status` - Check session status
+- `/set_lang <en|ru>` - Switch language
+
+### Player Commands (Group Chat)
+- `join team [name]` - Join or create team
+- `hint` - Request hint for current stage
+- `progress` - View team progress
+- `leaderboard` - View team rankings
 
 ## 🛠️ Development
 
@@ -105,11 +254,17 @@ mypy .
 ### Testing
 
 ```bash
-# Run tests
-pytest
+# Run all tests
+pytest -q
 
 # Run tests with coverage
-pytest --cov=.
+pytest --cov=bot --cov-report=html
+
+# Run specific test file
+pytest tests/test_min_flow.py -v
+
+# Run tests with verbose output
+pytest -v
 ```
 
 ### Pre-commit Hooks

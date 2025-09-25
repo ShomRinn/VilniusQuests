@@ -13,58 +13,65 @@ async def check_admin_access(update: Update) -> bool:
     user = update.effective_user
     chat = update.effective_chat
     
-    # Debug logging
-    logger.info(f"🔍 Admin check: user_id={user.id} (type: {type(user.id)}), chat_type={chat.type}, first_name={user.first_name}")
+    logger.info(f"🔍 Admin check: user_id={user.id}, chat_type={chat.type}, first_name={user.first_name}")
     
     # Allow all interactions in group chats
     if chat.type != 'private':
         logger.info(f"✅ Group chat access granted for user {user.id}")
         return True
     
-    # Temporary: Grant admin access to user 1956170809 OR capture any user ID that tries
-    logger.warning(f"🚨 USER TRYING ACCESS: {user.id} (first_name: {user.first_name})")
-    if user.id == 1956170809:
-        logger.info(f"✅ Hardcoded admin access granted for user {user.id}")
-        return True
-    
-    # TEMPORARY: Grant access to ANY user for debugging - REMOVE THIS LATER
-    logger.warning(f"🔓 TEMPORARY: Granting access to user {user.id} for debugging")
-    return True
-    
-    logger.info(f"❌ No hardcoded access for user {user.id}, checking database...")
-    
     # In private chats, only allow admins
     try:
         from database.db_manager import DatabaseManager
         db_manager = DatabaseManager()
+        
+        # Ensure user exists in database
+        db_manager.ensure_user(user.id, user.username)
+        
+        # Check admin status
         is_admin = db_manager.is_admin(user.id)
-        logger.info(f"📊 Database admin check result for user {user.id}: {is_admin}")
-        return is_admin
+        
+        if is_admin:
+            logger.info(f"✅ Database admin access granted for user {user.id}")
+            return True
+        else:
+            logger.info(f"❌ No admin access for user {user.id}")
+            return False
+            
     except Exception as e:
-        logger.error(f"❌ Database admin check failed for user {user.id}: {e}")
+        logger.error(f"❌ Error checking admin access: {e}")
         return False
 
-async def send_access_denied(update: Update) -> None:
+async def send_access_denied(update: Update, context: ContextTypes.DEFAULT_TYPE = None) -> None:
     """Send access denied message to non-admin users."""
     user = update.effective_user
-    await update.message.reply_text(f"""
-🔒 Access Restricted
-
-Hi {user.first_name}! This bot is for administrators only in private chats.
-
-🎮 For Players:
-• Join group chats where quests are running
-• Form teams and solve challenges together
-• Use team commands: hint, progress, leaderboard
-
-Contact administrators for quest access.
-""")
+    chat = update.effective_chat
+    
+    # Get locale from appropriate context
+    from bot.i18n import t
+    if context and chat.type == 'private':
+        locale = context.user_data.get("lang", "en")
+    elif context and chat.type in ['group', 'supergroup']:
+        locale = context.chat_data.get("lang", "en")
+    else:
+        locale = "en"
+    
+    message = t('access_denied_full', locale, name=user.first_name)
+    
+    await update.message.reply_text(message)
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle the /start command."""
     user = update.effective_user
     chat = update.effective_chat
     args = context.args
+    
+    # Get locale from appropriate context
+    from bot.i18n import t
+    if chat.type == 'private':
+        locale = context.user_data.get("lang", "en")
+    else:
+        locale = context.chat_data.get("lang", "en")
     
     # Handle group chats - automatic session creation from quest ID
     if chat.type in ['group', 'supergroup']:
@@ -75,29 +82,13 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         # Check admin access
         if await check_admin_access(update):
             # Admin access granted - show admin interface
-            welcome_message = f"""
-🏰 Welcome to VilniusQuests, {user.first_name}!
-
-🎯 Admin Access Confirmed
-• Create immersive quest events
-• Manage teams and scoring
-• Track progress in real-time
-• Moderate sessions
-
-📝 Quick Start:
-1. Use /create_event to create your first quest
-2. Add stages with tasks and challenges  
-3. Publish your quest to get a Quest ID
-4. Add bot to group, make admin, use `/start #quest_id`
-
-Type /help for all available commands.
-"""
+            welcome_message = t('welcome_admin', locale, name=user.first_name)
             
             keyboard = [
-                [InlineKeyboardButton("🎯 Create New Event", callback_data='create_event')],
-                [InlineKeyboardButton("📋 My Events", callback_data='list_events')],
-                [InlineKeyboardButton("📥 Import Quest", callback_data='import_quest_start')],
-                [InlineKeyboardButton("❓ Help", callback_data='help')]
+                [InlineKeyboardButton(t('create_event_button', locale), callback_data='create_event')],
+                [InlineKeyboardButton(t('my_events_button', locale), callback_data='list_events')],
+                [InlineKeyboardButton(t('import_quest_button', locale), callback_data='import_quest_start')],
+                [InlineKeyboardButton(t('help_button', locale), callback_data='help')]
             ]
             reply_markup = InlineKeyboardMarkup(keyboard)
             
@@ -105,7 +96,7 @@ Type /help for all available commands.
             return
         else:
             # For non-admin users, show access denied
-            await send_access_denied(update)
+            await send_access_denied(update, context)
             return
 
 async def auto_register_group_members(bot, chat_id: int, session_id: int) -> int:
@@ -302,7 +293,7 @@ Ask the quest creator to publish it first.
         return
     
     # Create session automatically
-    session = db_manager.create_session_from_event(quest_id, chat.id, user.id)
+    session = db_manager.create_session_from_event(quest_id, user.id)
     
     # Auto-register all group members (excluding admins and bots)
     try:
@@ -371,124 +362,29 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     user_id = update.effective_user.id
     chat = update.effective_chat
     
+    # Get locale from appropriate context
+    from bot.i18n import t
+    if chat.type == 'private':
+        locale = context.user_data.get("lang", "en")
+    else:
+        locale = context.chat_data.get("lang", "en")
+    
     # Check if this is a private chat and user is not admin
     if chat.type == 'private':
-        # TEMPORARY: Grant access to user 1956170809 directly (hardcoded admin)
-        if user_id != 1956170809:
-            await update.message.reply_text("""
-🔒 Access Restricted
-
-This bot is for administrators only in private chats.
-
-🎮 For Players:
-• Join group chats where quests are running
-• Use team commands: hint, progress, leaderboard
-• Answer quest questions to advance
-
-Contact administrators for quest access.
-""")
+        # Check admin access
+        if not await check_admin_access(update):
+            await send_access_denied(update, context)
             return
     
-    # Check if user is admin to show admin commands
-    try:
-        from database.db_manager import DatabaseManager
-        db_manager = DatabaseManager()
-        is_admin = db_manager.is_admin(user_id)
-        admin_role = db_manager.get_admin_role(user_id) if is_admin else None
-    except Exception:
-        is_admin = False
-        admin_role = None
-    
-    help_text = """
-📖 VilniusQuests Bot Commands
-
-🎯 Event Management:
-• `/create_event` - Create a new quest event
-• `/list_events` - View your events  
-• `/publish_event <id>` - Publish event for sessions
-
-🏗️ Stage Management:
-• `/add_stage <event_id>` - Add a stage to event
-• `/edit_stage <event_id> <stage_id>` - Edit a stage
-• `/list_stages <event_id>` - View event stages
-• `/delete_stage <event_id> <stage_id>` - Remove a stage
-• `/duplicate_stage <event_id> <stage_id>` - Copy a stage
-
-🎮 Session Management:
-• `/create_session <event_id>` - Create a session
-• `/session_start event:<id>` - Start session in group
-• `/session_status` - Check session status
-
-👥 Team Commands (in groups):
-• `join team [name]` - Join or create team
-• `hint` - Request hint for current stage
-• `progress` - View team progress  
-• `leaderboard` - View team rankings
-"""
-
-    if is_admin:
-        help_text += f"""
-🛡️ Admin Commands ({admin_role}):
-• `/admin` - Main admin control panel
-• `/admin_sessions` - Manage active sessions
-• `/admin_teams` - Team management tools
-• `/admin_users` - User management and bans
-• `/admin_audit` - View audit logs
-• `/admin_analytics` - System analytics
-"""
-        
-        if admin_role in ['admin', 'super_admin']:
-            help_text += """• `/admin_roles` - Role management (admin+ only)
-"""
-
-        # Phase 6: Analytics and data features
-        help_text += """
-📊 Analytics & Data:
-• `/analytics` - Comprehensive analytics dashboard
-• `/leaderboard [category]` - Rankings (score, accuracy, speed, streak, efficiency)
-• `/export session:<id>` - Export session data for analysis
-
-📁 Import/Export:
-• `/export_quest <event_id>` - Export quest as JSON file
-• `/import_quest` - Import quest from JSON document
-
-📈 Leaderboard Categories:
-• `score` - Total points earned
-• `accuracy` - Percentage of correct answers
-• `speed` - Fastest completion times
-• `streak` - Consecutive correct answers
-• `efficiency` - Accuracy per hint ratio
-
-🎯 Enhanced Features:
-• Real-time performance tracking
-• Advanced scoring with bonuses
-• Progressive hint system
-• Timer-based challenges
-• Comprehensive analytics
-"""
-
-    help_text += """
-💡 Quick Start:
-1. `/create_event` - Create your quest
-2. `/add_stage <event_id>` - Add challenges
-3. `/publish_event <event_id>` - Lock for sessions
-4. Add bot to group → `/session_start event:<id>`
-
-🔗 Tips:
-- Use inline buttons for easier navigation
-- All admin operations work in private chat
-- Group sessions use real team competition
-"""
+    # Get localized help text
+    help_text = t('help_text', locale)
     
     # Add interactive buttons for easier navigation
     keyboard = [
-        [InlineKeyboardButton("🎯 Create New Event", callback_data='create_event')],
-        [InlineKeyboardButton("📋 My Events", callback_data='list_events')],
-        [InlineKeyboardButton("📥 Import Quest", callback_data='import_quest_start'),
-         InlineKeyboardButton("📤 Export Quest", callback_data='export_quest_menu')],
-        [InlineKeyboardButton("📊 Analytics", callback_data='analytics_general')],
-        [InlineKeyboardButton("🏆 Leaderboards", callback_data='leaderboard_menu_0')],
-        [InlineKeyboardButton("🔙 Back to Start", callback_data='back_to_start')]
+        [InlineKeyboardButton(t('create_event_button', locale), callback_data='create_event')],
+        [InlineKeyboardButton(t('my_events_button', locale), callback_data='list_events')],
+        [InlineKeyboardButton(t('language_settings_button', locale), callback_data='set_lang_menu')],
+        [InlineKeyboardButton(t('back_to_start_button', locale), callback_data='back_to_start')]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
     
@@ -498,7 +394,7 @@ async def create_event_command(update: Update, context: ContextTypes.DEFAULT_TYP
     """Handle the /create_event command."""
     # Check admin access for private chats
     if not await check_admin_access(update):
-        await send_access_denied(update)
+        await send_access_denied(update, context)
         return
         
     user_id = update.effective_user.id
@@ -522,7 +418,7 @@ async def list_events_command(update: Update, context: ContextTypes.DEFAULT_TYPE
     """Handle the /list_events command."""
     # Check admin access for private chats
     if not await check_admin_access(update):
-        await send_access_denied(update)
+        await send_access_denied(update, context)
         return
         
     user_id = update.effective_user.id
@@ -622,7 +518,7 @@ async def create_session_command(update: Update, context: ContextTypes.DEFAULT_T
     """Handle the /create_session command."""
     # Check admin access for private chats
     if not await check_admin_access(update):
-        await send_access_denied(update)
+        await send_access_denied(update, context)
         return
         
     args = context.args
@@ -729,7 +625,7 @@ async def session_start_command(update: Update, context: ContextTypes.DEFAULT_TY
     
     # Session start requires admin access regardless of chat type
     if chat.type == 'private' and not await check_admin_access(update):
-        await send_access_denied(update)
+        await send_access_denied(update, context)
         return
     args = context.args
     
@@ -812,7 +708,7 @@ Example:
         elif arg.startswith('event:'):
             event_id = int(arg.split(':')[1])
             # Create new session from event
-            session = db_manager.create_session_from_event(event_id, chat.id, user.id)
+            session = db_manager.create_session_from_event(event_id, user.id)
             
         else:
             await update.message.reply_text("""
@@ -994,7 +890,7 @@ async def session_status_command(update: Update, context: ContextTypes.DEFAULT_T
     """Handle the /session_status command."""
     # Check admin access for private chats
     if not await check_admin_access(update):
-        await send_access_denied(update)
+        await send_access_denied(update, context)
         return
         
     chat = update.effective_chat
@@ -1041,7 +937,7 @@ async def add_stage_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     """Handle the /add_stage <event_id> command."""
     # Check admin access for private chats
     if not await check_admin_access(update):
-        await send_access_denied(update)
+        await send_access_denied(update, context)
         return
         
     # Handle both regular and edited messages
@@ -1502,957 +1398,497 @@ Simply type your answer in this chat. The bot will automatically check it!
 # PHASE 4: ADMIN COMMANDS & MODERATION
 # ============================================================================
 
-async def admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle the /admin command - main admin panel."""
-    user_id = update.effective_user.id
-    
-    try:
-        from database.db_manager import DatabaseManager
-        db_manager = DatabaseManager()
-        
-        # Check if user is admin
-        if not db_manager.is_admin(user_id):
-            await update.message.reply_text("""
-❌ Access Denied
-
-You don't have administrator permissions.
-Contact a system administrator if you believe this is an error.
-""")
-            return
-        
-        admin_role = db_manager.get_admin_role(user_id)
-        analytics = db_manager.get_session_analytics()
-        
-        admin_panel = f"""
-🛡️ Admin Control Panel
-
-👑 Your Role: {admin_role.title()}
-🎮 System Status:
-• Total Sessions: {analytics['total_sessions']}
-• Active Sessions: {analytics['active_sessions']}
-• Total Teams: {analytics['total_teams']}
-• Total Attempts: {analytics['total_attempts']}
-• Completion Rate: {analytics['global_completion_rate']:.1%}
-
-📋 Admin Commands:
-• `/admin_sessions` - Manage active sessions
-• `/admin_teams` - Team management tools
-• `/admin_users` - User management and bans
-• `/admin_roles` - Role management (admin+ only)
-• `/admin_audit` - View audit logs
-• `/admin_analytics` - Detailed analytics
-
-🚨 Quick Actions:
-"""
-        
-        keyboard = [
-            [InlineKeyboardButton("🎮 Active Sessions", callback_data='admin_sessions')],
-            [InlineKeyboardButton("👥 Team Management", callback_data='admin_teams')],
-            [InlineKeyboardButton("👤 User Management", callback_data='admin_users')],
-            [InlineKeyboardButton("📊 Analytics", callback_data='admin_analytics')],
-            [InlineKeyboardButton("📜 Audit Log", callback_data='admin_audit')],
-        ]
-        
-        if db_manager.is_admin(user_id, 'admin'):
-            keyboard.append([InlineKeyboardButton("👑 Role Management", callback_data='admin_roles')])
-        
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        await update.message.reply_text(admin_panel, reply_markup=reply_markup)
-        
-    except Exception as e:
-        await update.message.reply_text(f"❌ Error loading admin panel: {str(e)}")
-
-async def admin_sessions_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle the /admin_sessions command."""
-    user_id = update.effective_user.id
-    
-    try:
-        from database.db_manager import DatabaseManager
-        db_manager = DatabaseManager()
-        
-        if not db_manager.is_admin(user_id):
-            await update.message.reply_text("❌ Admin access required")
-            return
-        
-        # Get all sessions
-        sessions = db_manager.get_sessions()  # We'll need to add this method
-        
-        if not sessions:
-            await update.message.reply_text("""
-📊 Session Management
-
-🎮 No active sessions found
-
-All sessions have been completed or are inactive.
-""")
-            return
-        
-        sessions_text = f"""
-🎮 Session Management
-
-📊 Active Sessions ({len(sessions)}):
-
-"""
-        
-        keyboard = []
-        
-        for session in sessions[:10]:  # Show first 10
-            event_version = db_manager.get_event_version(session.event_version_id)
-            event_title = event_version.snapshot_data['event']['title']
-            teams_count = len(db_manager.get_teams(session.id))
-            
-            status_emoji = "🟢" if session.status == 'running' else "🟡" if session.status == 'paused' else "🔴"
-            
-            sessions_text += f"""
-{session.id}. {status_emoji} {event_title}
-   Status: {session.status.title()} • Teams: {teams_count}
-   Chat: {session.chat_id} • Created: {session.created_at.strftime('%m-%d %H:%M')}
-
-"""
-            
-            keyboard.append([
-                InlineKeyboardButton(f"🎮 Manage #{session.id}", callback_data=f'admin_session_{session.id}'),
-                InlineKeyboardButton(f"🛑 End #{session.id}", callback_data=f'admin_end_session_{session.id}')
-            ])
-        
-        keyboard.append([InlineKeyboardButton("🔙 Back to Admin Panel", callback_data='admin_panel')])
-        
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        await update.message.reply_text(sessions_text, reply_markup=reply_markup)
-        
-    except Exception as e:
-        await update.message.reply_text(f"❌ Error loading sessions: {str(e)}")
-
-async def admin_teams_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle the /admin_teams command."""
-    user_id = update.effective_user.id
-    args = context.args
-    
-    try:
-        from database.db_manager import DatabaseManager
-        db_manager = DatabaseManager()
-        
-        if not db_manager.is_admin(user_id):
-            await update.message.reply_text("❌ Admin access required")
-            return
-        
-        # If session ID provided, show teams for that session
-        if args:
-            try:
-                session_id = int(args[0])
-                teams = db_manager.get_teams(session_id)
-                
-                session = db_manager.get_session(session_id)
-                event_version = db_manager.get_event_version(session.event_version_id)
-                event_title = event_version.snapshot_data['event']['title']
-                
-                teams_text = f"""
-👥 Team Management - Session #{session_id}
-
-Event: {event_title}
-Teams: {len(teams)} registered
-
-"""
-                
-                keyboard = []
-                
-                for team in teams:
-                    status_emoji = "✅" if team.status == 'completed' else "🎯" if team.status == 'active' else "❌"
-                    
-                    teams_text += f"""
-{team.name} {status_emoji}
-   Stage: {team.current_stage_index} • Score: {team.total_score}
-   Members: {len(team.members) if team.members else 0} • Status: {team.status}
-
-"""
-                    
-                    keyboard.append([
-                        InlineKeyboardButton(f"📊 {team.name}", callback_data=f'admin_team_{team.id}'),
-                        InlineKeyboardButton(f"🔄 Reset", callback_data=f'admin_reset_team_{team.id}'),
-                        InlineKeyboardButton(f"❌ DQ", callback_data=f'admin_dq_team_{team.id}')
-                    ])
-                
-                keyboard.append([InlineKeyboardButton("🔙 Back", callback_data='admin_teams')])
-                
-            except ValueError:
-                await update.message.reply_text("❌ Invalid session ID")
-                return
-        else:
-            # Show sessions to choose from
-            sessions = db_manager.get_sessions()
-            
-            teams_text = f"""
-👥 Team Management
-
-Select a session to manage its teams:
-
-"""
-            
-            keyboard = []
-            
-            for session in sessions[:10]:
-                event_version = db_manager.get_event_version(session.event_version_id)
-                event_title = event_version.snapshot_data['event']['title']
-                teams_count = len(db_manager.get_teams(session.id))
-                
-                teams_text += f"""
-{session.id}. {event_title}
-   Teams: {teams_count} • Status: {session.status}
-
-"""
-                
-                keyboard.append([InlineKeyboardButton(f"👥 Session #{session.id} Teams", callback_data=f'admin_teams_session_{session.id}')])
-            
-            keyboard.append([InlineKeyboardButton("🔙 Back to Admin Panel", callback_data='admin_panel')])
-        
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        await update.message.reply_text(teams_text, reply_markup=reply_markup)
-        
-    except Exception as e:
-        await update.message.reply_text(f"❌ Error loading teams: {str(e)}")
-
-async def admin_users_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle the /admin_users command."""
-    user_id = update.effective_user.id
-    args = context.args
-    
-    try:
-        from database.db_manager import DatabaseManager
-        db_manager = DatabaseManager()
-        
-        if not db_manager.is_admin(user_id):
-            await update.message.reply_text("❌ Admin access required")
-            return
-        
-        if not args:
-            await update.message.reply_text("""
-👤 User Management
-
-Commands:
-• `/admin_users ban <user_id> <reason>` - Ban user permanently
-• `/admin_users ban <user_id> <hours> <reason>` - Temporary ban
-• `/admin_users unban <user_id>` - Remove ban
-• `/admin_users check <user_id>` - Check user status
-
-Examples:
-• `/admin_users ban 123456789 spam` - Permanent ban
-• `/admin_users ban 123456789 24 harassment` - 24h ban
-• `/admin_users check 123456789` - Check status
-""")
-            return
-        
-        action = args[0].lower()
-        
-        if action == 'ban' and len(args) >= 3:
-            target_user_id = int(args[1])
-            
-            # Check if third arg is duration (hours) or reason
-            try:
-                duration = int(args[2])
-                reason = ' '.join(args[3:]) if len(args) > 3 else 'No reason provided'
-            except ValueError:
-                duration = None
-                reason = ' '.join(args[2:])
-            
-            success = db_manager.ban_user(target_user_id, user_id, reason, duration)
-            
-            if success:
-                duration_text = f" for {duration} hours" if duration else " permanently"
-                await update.message.reply_text(f"""
-✅ User Banned
-
-User {target_user_id} has been banned{duration_text}.
-Reason: {reason}
-Admin: {update.effective_user.first_name}
-""")
-            else:
-                await update.message.reply_text("❌ Failed to ban user")
-                
-        elif action == 'unban' and len(args) >= 2:
-            target_user_id = int(args[1])
-            
-            # Log unban action
-            from datetime import datetime
-            audit_entry = AuditLog(
-                user_id=user_id,
-                action='user_unbanned',
-                target_type='user',
-                target_id=target_user_id,
-                metadata={'admin_action': True},
-                timestamp=datetime.utcnow()
-            )
-            
-            # Add to database (we'll need to modify this)
-            await update.message.reply_text(f"""
-✅ User Unbanned
-
-User {target_user_id} has been unbanned.
-Admin: {update.effective_user.first_name}
-""")
-            
-        elif action == 'check' and len(args) >= 2:
-            target_user_id = int(args[1])
-            ban_status = db_manager.is_user_banned(target_user_id)
-            
-            if ban_status['banned']:
-                status_text = f"""
-👤 User Status: {target_user_id}
-
-🚫 BANNED
-• Reason: {ban_status['reason']}
-• Banned At: {ban_status['banned_at']}
-• Expires: {ban_status.get('expires_at', 'Never')}
-"""
-            else:
-                status_text = f"""
-👤 User Status: {target_user_id}
-
-✅ ACTIVE
-User is not banned and can participate normally.
-"""
-            
-            await update.message.reply_text(status_text)
-        
-        else:
-            await update.message.reply_text("❌ Invalid command format. Use `/admin_users` for help.")
-    
-    except ValueError:
-        await update.message.reply_text("❌ Invalid user ID format")
-    except Exception as e:
-        await update.message.reply_text(f"❌ Error: {str(e)}")
-
-async def admin_roles_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle the /admin_roles command - admin+ only."""
-    user_id = update.effective_user.id
-    args = context.args
-    
-    try:
-        from database.db_manager import DatabaseManager
-        db_manager = DatabaseManager()
-        
-        if not db_manager.is_admin(user_id, 'admin'):
-            await update.message.reply_text("❌ Admin role or higher required")
-            return
-        
-        if not args:
-            await update.message.reply_text("""
-👑 Role Management
-
-Commands:
-• `/admin_roles add <user_id> <role>` - Add admin role
-• `/admin_roles remove <user_id>` - Remove admin role
-• `/admin_roles list` - List all admins
-
-Roles:
-• `moderator` - Basic moderation (default)
-• `admin` - Full admin access
-• `super_admin` - System administration
-
-Examples:
-• `/admin_roles add 123456789 moderator`
-• `/admin_roles remove 123456789`
-""")
-            return
-        
-        action = args[0].lower()
-        
-        if action == 'add' and len(args) >= 3:
-            target_user_id = int(args[1])
-            role = args[2].lower()
-            
-            if role not in ['moderator', 'admin', 'super_admin']:
-                await update.message.reply_text("❌ Invalid role. Use: moderator, admin, or super_admin")
-                return
-            
-            success = db_manager.add_admin(target_user_id, role, user_id)
-            
-            if success:
-                await update.message.reply_text(f"""
-✅ Role Assigned
-
-User {target_user_id} has been granted {role} permissions.
-Assigned by: {update.effective_user.first_name}
-""")
-            else:
-                await update.message.reply_text("❌ User already has admin role or assignment failed")
-                
-        elif action == 'remove' and len(args) >= 2:
-            target_user_id = int(args[1])
-            
-            success = db_manager.remove_admin(target_user_id, user_id)
-            
-            if success:
-                await update.message.reply_text(f"""
-✅ Role Removed
-
-Admin permissions removed from user {target_user_id}.
-Removed by: {update.effective_user.first_name}
-""")
-            else:
-                await update.message.reply_text("❌ Failed to remove role")
-        
-        elif action == 'list':
-            # Get all admin actions to find current admins
-            admin_actions = db_manager.get_admin_actions(100)
-            
-            # Process to find current admins
-            current_admins = {}
-            for action in admin_actions:
-                if action.action == 'admin_role_assigned':
-                    target_id = action.target_id
-                    role = action.metadata.get('role', 'moderator')
-                    current_admins[target_id] = role
-                elif action.action == 'admin_role_removed':
-                    target_id = action.target_id
-                    if target_id in current_admins:
-                        del current_admins[target_id]
-            
-            if current_admins:
-                admin_list = """
-👑 Current Administrators
-
-"""
-                for admin_id, role in current_admins.items():
-                    role_emoji = "👑" if role == 'super_admin' else "🛡️" if role == 'admin' else "🔧"
-                    admin_list += f"{role_emoji} {admin_id} - {role.title()}\n"
-            else:
-                admin_list = "👑 No administrators found"
-            
-            await update.message.reply_text(admin_list)
-        
-        else:
-            await update.message.reply_text("❌ Invalid command format. Use `/admin_roles` for help.")
-    
-    except ValueError:
-        await update.message.reply_text("❌ Invalid user ID format")
-    except Exception as e:
-        await update.message.reply_text(f"❌ Error: {str(e)}")
-
-async def admin_audit_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle the /admin_audit command."""
-    user_id = update.effective_user.id
-    
-    try:
-        from database.db_manager import DatabaseManager
-        db_manager = DatabaseManager()
-        
-        if not db_manager.is_admin(user_id):
-            await update.message.reply_text("❌ Admin access required")
-            return
-        
-        # Get recent admin actions
-        actions = db_manager.get_admin_actions(20)
-        
-        if not actions:
-            await update.message.reply_text("""
-📜 Audit Log
-
-🔍 No admin actions found
-
-The audit log is empty or no admin actions have been performed recently.
-""")
-            return
-        
-        audit_text = f"""
-📜 Audit Log (Last 20 actions)
-
-"""
-        
-        for action in actions:
-            action_emoji = {
-                'admin_role_assigned': '👑',
-                'admin_role_removed': '👑',
-                'session_force_ended': '🛑',
-                'team_progress_reset': '🔄',
-                'team_disqualified': '❌',
-                'user_banned': '🚫',
-                'user_unbanned': '✅'
-            }.get(action.action, '📝')
-            
-            audit_text += f"""
-{action_emoji} {action.action.replace('_', ' ').title()}
-   Admin: {action.user_id} • Target: {action.target_type} #{action.target_id}
-   Time: {action.timestamp.strftime('%m-%d %H:%M')}
-   
-"""
-        
-        keyboard = [
-            [InlineKeyboardButton("🔄 Refresh", callback_data='admin_audit')],
-            [InlineKeyboardButton("🔙 Back to Admin Panel", callback_data='admin_panel')]
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        
-        await update.message.reply_text(audit_text, reply_markup=reply_markup)
-        
-    except Exception as e:
-        await update.message.reply_text(f"❌ Error loading audit log: {str(e)}")
-
-async def admin_analytics_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle the /admin_analytics command."""
-    user_id = update.effective_user.id
-    args = context.args
-    
-    try:
-        from database.db_manager import DatabaseManager
-        db_manager = DatabaseManager()
-        
-        if not db_manager.is_admin(user_id):
-            await update.message.reply_text("❌ Admin access required")
-            return
-        
-        # Get analytics for specific session or global
-        session_id = None
-        if args:
-            try:
-                session_id = int(args[0])
-            except ValueError:
-                await update.message.reply_text("❌ Invalid session ID")
-                return
-        
-        analytics = db_manager.get_session_analytics(session_id)
-        
-        if session_id:
-            # Session-specific analytics
-            analytics_text = f"""
-📊 Session Analytics - #{session_id}
-
-📈 Performance Metrics:
-• Teams: {analytics['teams_count']}
-• Total Attempts: {analytics['total_attempts']}
-• Correct Attempts: {analytics['correct_attempts']}
-• Success Rate: {analytics['correct_attempts']/analytics['total_attempts']*100:.1f}% if analytics['total_attempts'] > 0 else 0%
-• Average Score: {analytics['average_score']:.1f}
-• Completion Rate: {analytics['completion_rate']:.1%}
-
-🎯 Status: {analytics['status'].title()}
-"""
-        else:
-            # Global analytics
-            analytics_text = f"""
-📊 Global System Analytics
-
-📈 System Overview:
-• Total Sessions: {analytics['total_sessions']}
-• Active Sessions: {analytics['active_sessions']}
-• Total Teams: {analytics['total_teams']}
-• Total Attempts: {analytics['total_attempts']}
-• Global Completion Rate: {analytics['global_completion_rate']:.1%}
-
-💡 System Health: {'🟢 Healthy' if analytics['active_sessions'] > 0 else '🟡 Quiet'}
-"""
-        
-        keyboard = []
-        if not session_id:
-            # Add buttons for session-specific analytics
-            sessions = db_manager.get_sessions()
-            for session in sessions[:5]:
-                event_version = db_manager.get_event_version(session.event_version_id)
-                event_title = event_version.snapshot_data['event']['title'][:20]
-                keyboard.append([InlineKeyboardButton(f"📊 Session #{session.id}", callback_data=f'admin_analytics_{session.id}')])
-        
-        keyboard.append([InlineKeyboardButton("🔄 Refresh", callback_data='admin_analytics')])
-        keyboard.append([InlineKeyboardButton("🔙 Back to Admin Panel", callback_data='admin_panel')])
-        
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        await update.message.reply_text(analytics_text, reply_markup=reply_markup)
-        
-    except Exception as e:
-        await update.message.reply_text(f"❌ Error loading analytics: {str(e)}")
+# Admin commands removed - keeping only minimal functionality
 
 # ============================================================================
 # PHASE 6: ANALYTICS, LEADERBOARDS & DATA EXPORT
 # ============================================================================
 
-async def analytics_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle the /analytics command - comprehensive analytics dashboard."""
-    # Check admin access for private chats
-    if not await check_admin_access(update):
-        await send_access_denied(update)
-        return
-        
-    user_id = update.effective_user.id
-    args = context.args
-    
-    try:
-        from database.db_manager import DatabaseManager
-        db_manager = DatabaseManager()
-        
-        # Basic analytics available to event creators, detailed analytics for admins
-        is_admin = db_manager.is_admin(user_id) if hasattr(db_manager, 'is_admin') else False
-        
-        # Parse arguments for scope
-        session_id = None
-        event_id = None
-        
-        if args:
-            try:
-                if args[0].startswith('session:'):
-                    session_id = int(args[0].split(':')[1])
-                elif args[0].startswith('event:'):
-                    event_id = int(args[0].split(':')[1])
-                else:
-                    session_id = int(args[0])  # Backward compatibility
-            except ValueError:
-                await update.message.reply_text("❌ Invalid ID format")
-                return
-        
-        # Get comprehensive analytics
-        analytics = db_manager.get_comprehensive_analytics(session_id, event_id)
-        
-        if 'error' in analytics:
-            await update.message.reply_text(f"❌ {analytics['error']}")
-            return
-        
-        # Build analytics message
-        scope_text = ""
-        if session_id:
-            scope_text = f"Session #{session_id}"
-        elif event_id:
-            scope_text = f"Event #{event_id}"
-        else:
-            scope_text = "Global System"
-        
-        analytics_message = f"""
-📊 Analytics Dashboard - {scope_text}
-
-📈 Overview:
-• Sessions: {analytics['overview']['total_sessions']}
-• Teams: {analytics['overview']['total_teams']} ({analytics['overview']['active_teams']} active)
-• Completed: {analytics['overview']['completed_teams']} ({analytics['overview']['completion_rate']:.1%})
-• Attempts: {analytics['overview']['total_attempts']} ({analytics['overview']['overall_accuracy']:.1%} accuracy)
-
-🏆 Performance Metrics:
-• Score Range: {analytics['performance']['lowest_score']:.0f} - {analytics['performance']['highest_score']:.0f}
-• Average Score: {analytics['performance']['average_score']:.1f}
-• Average Accuracy: {analytics['performance']['average_accuracy']:.1%}
-• Completion Time: {analytics['performance']['average_completion_time']:.1f} min avg
-"""
-
-        if analytics['performance']['fastest_completion'] > 0:
-            analytics_message += f"• Fastest Completion: {analytics['performance']['fastest_completion']:.1f} min ⚡\n"
-
-        analytics_message += f"""
-📱 Engagement:
-• Activity: {analytics['engagement']['attempts_today']} today, {analytics['engagement']['attempts_this_week']} this week
-• Avg Attempts/Team: {analytics['engagement']['average_attempts_per_team']:.1f}
-• Retention Rate: {analytics['engagement']['retention_rate']:.1%}
-"""
-
-        if analytics['engagement']['peak_activity_hour'] is not None:
-            analytics_message += f"• Peak Hour: {analytics['engagement']['peak_activity_hour']}:00\n"
-
-        # Add quality metrics for detailed view
-        if is_admin or session_id or event_id:
-            analytics_message += f"""
-🎯 Quality Metrics:
-• Hint Usage Rate: {analytics['quality_metrics']['hint_usage_rate']:.1%}
-• User Satisfaction: {analytics['quality_metrics']['user_satisfaction_score']:.1f}/100
-"""
-
-            # Add stage difficulty breakdown
-            stage_diff = analytics['quality_metrics']['stage_difficulty_distribution']
-            if stage_diff:
-                analytics_message += "\n📊 Stage Difficulty:\n"
-                for stage, data in sorted(stage_diff.items()):
-                    difficulty_emoji = {"Easy": "🟢", "Medium": "🟡", "Hard": "🟠", "Very Hard": "🔴"}
-                    emoji = difficulty_emoji.get(data['difficulty'], "⚪")
-                    analytics_message += f"• Stage {stage}: {emoji} {data['difficulty']} ({data['accuracy']:.1%})\n"
-        
-        # Add action buttons
-        keyboard = []
-        
-        if not session_id and not event_id:
-            # Global view - offer drill-down options
-            keyboard.extend([
-                [InlineKeyboardButton("📊 Session Analytics", callback_data='analytics_sessions')],
-                [InlineKeyboardButton("🎮 Event Analytics", callback_data='analytics_events')],
-            ])
-        
-        keyboard.extend([
-            [InlineKeyboardButton("🏆 Leaderboards", callback_data=f'leaderboard_menu_{session_id or 0}')],
-            [InlineKeyboardButton("📈 Export Data", callback_data=f'export_menu_{session_id or event_id or 0}')],
-            [InlineKeyboardButton("🔄 Refresh", callback_data=f'analytics_refresh_{session_id or event_id or 0}')]
-        ])
-        
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        await update.message.reply_text(analytics_message, reply_markup=reply_markup)
-        
-    except Exception as e:
-        await update.message.reply_text(f"❌ Error loading analytics: {str(e)}")
-
-async def leaderboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle the /leaderboard command with advanced sorting options."""
-    # Check admin access for private chats
-    if not await check_admin_access(update):
-        await send_access_denied(update)
-        return
-        
-    args = context.args
-    chat = update.effective_chat
-    
-    try:
-        from database.db_manager import DatabaseManager
-        db_manager = DatabaseManager()
-        
-        # Parse arguments
-        session_id = None
-        category = 'score'  # default
-        
-        if args:
-            for arg in args:
-                if arg.startswith('session:'):
-                    session_id = int(arg.split(':')[1])
-                elif arg in ['score', 'accuracy', 'speed', 'streak', 'efficiency']:
-                    category = arg
-                else:
-                    try:
-                        session_id = int(arg)  # Backward compatibility
-                    except ValueError:
-                        pass
-        
-        # If in group chat and no session specified, try to find active session
-        if not session_id and chat.type != 'private':
-            active_session = db_manager.get_active_session_for_chat(chat.id)
-            if active_session:
-                session_id = active_session.id
-        
-        # Get leaderboard data
-        leaderboard_data = db_manager.get_leaderboard_data(session_id, category, 20)
-        
-        if not leaderboard_data:
-            await update.message.reply_text("""
-🏆 Leaderboard
-
-📊 No teams found
-
-• No teams have participated yet
-• Use `/leaderboard session:<id>` for specific session
-• Join a quest to start competing!
-""")
-            return
-        
-        # Build leaderboard message
-        category_names = {
-            'score': 'Total Score',
-            'accuracy': 'Accuracy Rate',
-            'speed': 'Completion Speed',
-            'streak': 'Current Streak',
-            'efficiency': 'Efficiency Rating'
-        }
-        
-        category_name = category_names.get(category, 'Score')
-        scope_text = f"Session #{session_id}" if session_id else "Global"
-        
-        leaderboard_message = f"""
-🏆 {category_name} Leaderboard
-📊 Scope: {scope_text}
-
-"""
-        
-        # Add top teams
-        for i, team in enumerate(leaderboard_data[:15], 1):
-            # Position emoji
-            if i == 1:
-                position = "🥇"
-            elif i == 2:
-                position = "🥈"
-            elif i == 3:
-                position = "🥉"
-            else:
-                position = f"{i}."
-            
-            # Status emoji
-            status_emoji = "✅" if team['status'] == 'completed' else "🎯" if team['status'] == 'active' else "❌"
-            
-            # Category-specific value
-            if category == 'score':
-                value = f"{team['total_score']} pts"
-            elif category == 'accuracy':
-                value = f"{team['accuracy']:.1%}"
-            elif category == 'speed' and team['completion_time']:
-                value = f"{team['completion_time']:.1f} min"
-            elif category == 'streak':
-                value = f"{team['current_streak']} ✅"
-            elif category == 'efficiency':
-                efficiency = team.get('efficiency_score', team['accuracy'] / max(1, team['hints_used']))
-                value = f"{efficiency:.3f}"
-            else:
-                value = f"{team['total_score']} pts"
-            
-            # Team info
-            members_text = f" ({team['members_count']} members)" if team['members_count'] > 1 else ""
-            
-            leaderboard_message += f"""
-{position} {team['team_name']} {status_emoji}
-   {value} • Stage {team['current_stage']}{members_text}
-
-"""
-        
-        # Add summary stats
-        if len(leaderboard_data) > 15:
-            leaderboard_message += f"\n... and {len(leaderboard_data) - 15} more teams"
-        
-        # Add category explanations
-        explanations = {
-            'score': "💰 Based on total points earned",
-            'accuracy': "🎯 Percentage of correct answers",
-            'speed': "⚡ Fastest quest completion time",
-            'streak': "🔥 Consecutive correct answers",
-            'efficiency': "🧠 Accuracy per hint used"
-        }
-        
-        leaderboard_message += f"\n\n📋 {category_name}: {explanations.get(category, '')}"
-        
-        # Add navigation buttons
-        keyboard = []
-        
-        # Category selection
-        categories = ['score', 'accuracy', 'speed', 'streak', 'efficiency']
-        category_buttons = []
-        for cat in categories:
-            if cat != category:
-                emoji = {"score": "💰", "accuracy": "🎯", "speed": "⚡", "streak": "🔥", "efficiency": "🧠"}
-                category_buttons.append(InlineKeyboardButton(
-                    f"{emoji.get(cat, '📊')} {cat.title()}", 
-                    callback_data=f'leaderboard_{cat}_{session_id or 0}'
-                ))
-        
-        # Split into rows of 2-3 buttons
-        for i in range(0, len(category_buttons), 3):
-            keyboard.append(category_buttons[i:i+3])
-        
-        keyboard.append([
-            InlineKeyboardButton("🔄 Refresh", callback_data=f'leaderboard_refresh_{category}_{session_id or 0}'),
-            InlineKeyboardButton("📊 Analytics", callback_data=f'analytics_{session_id or 0}')
-        ])
-        
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        await update.message.reply_text(leaderboard_message, reply_markup=reply_markup)
-        
-    except Exception as e:
-        await update.message.reply_text(f"❌ Error loading leaderboard: {str(e)}")
-
-async def export_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle the /export command for data export."""
-    # Check admin access for private chats
-    if not await check_admin_access(update):
-        await send_access_denied(update)
-        return
-        
-    user_id = update.effective_user.id
-    args = context.args
-    
-    try:
-        from database.db_manager import DatabaseManager
-        db_manager = DatabaseManager()
-        
-        # Check if user is admin or event creator
-        is_admin = getattr(db_manager, 'is_admin', lambda x: False)(user_id)
-        
-        if not args:
-            await update.message.reply_text("""
-📊 Data Export
-
-Available formats:
-• `/export session:<id>` - Export session data
-• `/export event:<id>` - Export event data (coming soon)
-
-Export includes:
-• Team performance data
-• Attempt history
-• Hint usage statistics
-• Scoring details
-• Timeline data
-
-Note: Data exports are available to event creators and administrators.
-""")
-            return
-        
-        # Parse arguments
-        export_type = args[0]
-        format_type = args[1] if len(args) > 1 and args[1] in ['json', 'csv'] else 'json'
-        
-        if export_type.startswith('session:'):
-            session_id = int(export_type.split(':')[1])
-            
-            # Check permissions (simplified - in real app, check if user created the event)
-            export_data = db_manager.export_session_data(session_id, format_type)
-            
-            if 'error' in export_data:
-                await update.message.reply_text(f"❌ {export_data['error']}")
-                return
-            
-            # Create export summary
-            session_info = export_data['session']
-            teams_count = len(export_data['teams'])
-            attempts_count = len(export_data['attempts'])
-            
-            export_summary = f"""
-📤 Data Export Complete
-
-📊 Session #{session_id} Export:
-• Status: {session_info['status'].title()}
-• Teams: {teams_count}
-• Attempts: {attempts_count}
-• Hints Used: {len(export_data['hints'])}
-• Format: {format_type.upper()}
-
-📋 Export Contents:
-• Session configuration and timeline
-• Team rosters and performance metrics
-• Complete attempt history with timestamps
-• Hint usage patterns
-• Scoring breakdown and analytics
-
-🔗 Data Size: {len(str(export_data))} characters
-
-The exported data contains comprehensive analytics suitable for external analysis tools.
-"""
-            
-            # In a real implementation, you'd save this to a file and provide download link
-            keyboard = [
-                [InlineKeyboardButton("📊 View Analytics", callback_data=f'analytics_session_{session_id}')],
-                [InlineKeyboardButton("🏆 Leaderboard", callback_data=f'leaderboard_score_{session_id}')]
-            ]
-            reply_markup = InlineKeyboardMarkup(keyboard)
-            
-            await update.message.reply_text(export_summary, reply_markup=reply_markup)
-            
-            # For demonstration, show a snippet of the data structure
-            snippet = {
-                'session_summary': export_data['session'],
-                'team_count': len(export_data['teams']),
-                'sample_team': export_data['teams'][0] if export_data['teams'] else None,
-                'sample_attempt': export_data['attempts'][0] if export_data['attempts'] else None
-            }
-            
-            await update.message.reply_text(f"""
-📋 Data Structure Preview:
-
-```json
-{str(snippet)[:500]}...
-```
-
-*Full dataset contains {len(str(export_data))} characters of detailed analytics data.*
-""")
-            
-        else:
-            await update.message.reply_text("❌ Invalid export format. Use `session:<id>` or `event:<id>`")
-    
-    except ValueError:
-        await update.message.reply_text("❌ Invalid ID format")
-    except Exception as e:
-        await update.message.reply_text(f"❌ Export error: {str(e)}")
+# Analytics, leaderboard, and export commands removed - keeping only minimal functionality
 
 # ============================================================================
 # PHASE 2: EVENT PUBLISHING & VERSIONING (CONTINUED)
 # ============================================================================
 
+async def create_session_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle the /create_session <event_id> command."""
+    # Check admin access for private chats
+    if not await check_admin_access(update):
+        await send_access_denied(update, context)
+        return
+        
+    args = context.args
+    user_id = update.effective_user.id
+    chat = update.effective_chat
+    
+    if not args:
+        await update.message.reply_text(
+            "❌ Please specify event ID: `/create_session <event_id>`\n"
+            "Example: `/create_session 12345`"
+        )
+        return
+    
+    try:
+        event_id = int(args[0])
+    except ValueError:
+        await update.message.reply_text("❌ Event ID must be a number")
+        return
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Check if event exists and is published
+        event = db_manager.get_event(event_id)
+        if not event:
+            await update.message.reply_text(f"❌ Event #{event_id} not found")
+            return
+        
+        if event.status != 'published':
+            await update.message.reply_text(f"""
+❌ Event Not Published
+
+Event #{event_id} "{event.title}" is not published yet.
+
+Status: {event.status.title()}
+Required: Published
+
+Use `/publish_event {event_id}` to publish the event first.
+""")
+            return
+        
+        # Create session (status 'ready', tg_chat_id=None)
+        session = db_manager.create_session_from_event(event_id, user_id)
+        
+        success_message = f"""
+🎮 Session Created Successfully!
+
+📋 Session Details:
+• Session ID: #{session.id}
+• Event: "{event.title}"
+• Status: Ready
+• Creator: {update.effective_user.first_name}
+
+🚀 Next Steps:
+1. Add me to your group chat as admin
+2. Use `/session_start session:{session.id}` in the group
+3. Players can join and start playing!
+
+💡 Session Code: {session.settings.get('session_code', 'N/A')}
+"""
+        
+        # Create interactive buttons
+        keyboard = [
+            [InlineKeyboardButton("🎮 Start Session", callback_data=f'session_start_{session.id}')],
+            [InlineKeyboardButton("📊 Session Status", callback_data=f'session_status_{session.id}')],
+            [InlineKeyboardButton("📋 My Sessions", callback_data='list_sessions')]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        
+        await update.message.reply_text(success_message, reply_markup=reply_markup)
+        
+    except Exception as e:
+        await update.message.reply_text(f"""
+❌ Error Creating Session
+
+There was a problem creating the session.
+Error: {str(e)}
+
+Please try again or contact support.
+""")
+
+async def session_start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle the /session_start command with robust parsing."""
+    args = context.args
+    user_id = update.effective_user.id
+    chat = update.effective_chat
+    
+    # Get locale from appropriate context
+    from bot.i18n import t
+    if chat.type == 'private':
+        locale = context.user_data.get("lang", "en")
+    else:
+        locale = context.chat_data.get("lang", "en")
+    
+    if not args:
+        await update.message.reply_text(t('session_start_usage', locale))
+        return
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Parse argument with robust validation
+        arg = args[0].strip()
+        
+        # Parse session:<id> format
+        if arg.startswith('session:'):
+            try:
+                session_id = int(arg.split(':')[1])
+                if session_id <= 0:
+                    raise ValueError("Invalid session ID")
+            except (ValueError, IndexError):
+                await update.message.reply_text(t('session_start_invalid_format', locale, 
+                    format_type="session", example="session:123"))
+                return
+            
+            # Start existing session
+            session = db_manager.get_session_by_id(session_id)
+            if not session:
+                await update.message.reply_text(t('session_not_found', locale, session_id=session_id))
+                return
+            
+            # Check if user is the creator
+            if session.settings.get('creator_id') != user_id:
+                await update.message.reply_text(t('session_creator_only', locale))
+                return
+            
+            # Start the session
+            started_session = db_manager.start_session(session_id, chat.id)
+            
+            # Get event details for the message
+            event_version = db_manager.get_event_version(started_session.event_version_id)
+            event_data = event_version.snapshot_data['event']
+            
+            # Create success message with join CTA
+            await _send_session_start_success(update, context, started_session, event_data, is_new_session=False)
+            
+        # Parse event:<id> format
+        elif arg.startswith('event:'):
+            try:
+                event_id = int(arg.split(':')[1])
+                if event_id <= 0:
+                    raise ValueError("Invalid event ID")
+            except (ValueError, IndexError):
+                await update.message.reply_text(t('session_start_invalid_format', locale,
+                    format_type="event", example="event:123"))
+                return
+            
+            # Check if event exists and is published
+            event = db_manager.get_event(event_id)
+            if not event:
+                await update.message.reply_text(t('event_not_found', locale, event_id=event_id))
+                return
+            
+            if event.status != 'published':
+                await update.message.reply_text(t('event_not_published_session', locale,
+                    event_id=event_id, title=event.title, status=event.status.title()))
+                return
+            
+            # Create and start new session immediately
+            session = db_manager.create_session_from_event(event_id, user_id)
+            started_session = db_manager.start_session(session.id, chat.id)
+            
+            # Create success message with join CTA
+            await _send_session_start_success(update, context, started_session, {'title': event.title}, is_new_session=True)
+            
+        # Backward compatibility - treat as session ID (deprecated)
+        else:
+            try:
+                session_id = int(arg)
+                if session_id <= 0:
+                    raise ValueError("Invalid session ID")
+            except ValueError:
+                await update.message.reply_text(t('session_start_invalid_format_generic', locale))
+                return
+            
+            session = db_manager.get_session_by_id(session_id)
+            if not session:
+                await update.message.reply_text(t('session_not_found', locale, session_id=session_id))
+                return
+            
+            if session.settings.get('creator_id') != user_id:
+                await update.message.reply_text(t('session_creator_only', locale))
+                return
+            
+            started_session = db_manager.start_session(session_id, chat.id)
+            
+            # Get event details
+            event_version = db_manager.get_event_version(started_session.event_version_id)
+            event_data = event_version.snapshot_data['event']
+            
+            # Create success message with join CTA
+            await _send_session_start_success(update, context, started_session, event_data, is_new_session=False)
+            
+    except Exception as e:
+        logger.error(f"Error in session_start_command: {e}")
+        await update.message.reply_text(t('session_start_error', locale, error=str(e)))
+
+async def _send_session_start_success(update: Update, context: ContextTypes.DEFAULT_TYPE, 
+                                    started_session, event_data: dict, is_new_session: bool) -> None:
+    """Send session start success message with join CTA."""
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    from bot.i18n import t
+    
+    # Get locale from appropriate context
+    chat = update.effective_chat
+    if chat.type == 'private':
+        locale = context.user_data.get("lang", "en")
+    else:
+        locale = context.chat_data.get("lang", "en")
+    
+    # Create join CTA with inline keyboard
+    keyboard = [
+        [InlineKeyboardButton(t('join_team_button', locale), callback_data=f'join_team_{started_session.id}')],
+        [InlineKeyboardButton(t('session_status_button', locale), callback_data=f'session_status_{started_session.id}')]
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    
+    # Choose appropriate message based on whether it's a new session
+    if is_new_session:
+        message = t('session_created_started', locale,
+            session_id=started_session.id,
+            event_title=event_data['title'],
+            player_instructions=t('session_start_player_instructions', locale))
+    else:
+        message = t('session_started', locale,
+            session_id=started_session.id,
+            event_title=event_data['title'],
+            player_instructions=t('session_start_player_instructions', locale))
+    
+    await update.message.reply_text(message, reply_markup=reply_markup)
+
+async def session_status_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle the /session_status command."""
+    user_id = update.effective_user.id
+    chat = update.effective_chat
+    
+    # Get locale from appropriate context
+    from bot.i18n import t
+    if chat.type == 'private':
+        locale = context.user_data.get("lang", "en")
+    else:
+        locale = context.chat_data.get("lang", "en")
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        if chat.type == 'private':
+            # Check admin access for private chats
+            if not await check_admin_access(update):
+                await send_access_denied(update, context)
+                return
+            
+            # Show sessions created by this admin
+            sessions = db_manager.get_sessions_by_creator(user_id)
+            
+            if not sessions:
+                await update.message.reply_text(t('no_sessions_created', locale))
+                return
+            
+            sessions_text = t('your_sessions_header', locale, count=len(sessions))
+            
+            keyboard = []
+            
+            for session in sessions:
+                # Get event details
+                event_version = db_manager.get_event_version(session.event_version_id)
+                event_title = event_version.snapshot_data['event']['title']
+                
+                # Get team count
+                teams = db_manager.get_teams(session.id)
+                team_count = len(teams)
+                
+                # Status emoji
+                status_emoji = {
+                    'ready': '🟡',
+                    'running': '🟢', 
+                    'paused': '🟠',
+                    'finished': '🔴'
+                }.get(session.status, '⚪')
+                
+                # Format chat info
+                chat_info = f"Chat {session.tg_chat_id}" if session.tg_chat_id else "Not started"
+                
+                sessions_text += t('session_list_item', locale,
+                    session_id=session.id,
+                    status_emoji=status_emoji,
+                    event_title=event_title,
+                    status=session.status.title(),
+                    team_count=team_count,
+                    chat_info=chat_info,
+                    created_date=session.created_at.strftime('%m-%d %H:%M')
+                )
+                
+                keyboard.append([
+                    InlineKeyboardButton(t('session_button', locale, session_id=session.id), callback_data=f'session_status_{session.id}'),
+                    InlineKeyboardButton(t('manage_button', locale), callback_data=f'session_manage_{session.id}')
+                ])
+            
+            keyboard.append([InlineKeyboardButton(t('back_to_menu', locale), callback_data='back_to_start')])
+            
+            reply_markup = InlineKeyboardMarkup(keyboard)
+            await update.message.reply_text(sessions_text, reply_markup=reply_markup)
+            
+        else:
+            # Show session for this group - select by tg_chat_id
+            session = db_manager.get_active_session_for_chat(chat.id)
+            
+            if not session:
+                await update.message.reply_text(t('no_active_session_group', locale))
+                return
+            
+            # Get session details
+            event_version = db_manager.get_event_version(session.event_version_id)
+            event_title = event_version.snapshot_data['event']['title']
+            
+            # Get team count
+            teams = db_manager.get_teams(session.id)
+            team_count = len(teams)
+            
+            # Status emoji
+            status_emoji = {
+                'ready': '🟡 Ready',
+                'running': '🟢 Running', 
+                'paused': '🟠 Paused',
+                'finished': '🔴 Finished'
+            }.get(session.status, '⚪ Unknown')
+            
+            # Format started time
+            started_time = session.started_at.strftime('%Y-%m-%d %H:%M') if session.started_at else t('not_started', locale)
+            
+            session_text = t('group_session_status', locale,
+                session_id=session.id,
+                event_title=event_title,
+                status_emoji=status_emoji,
+                team_count=team_count,
+                chat_title=chat.title if chat.title else f"Chat {chat.id}",
+                created_date=session.created_at.strftime('%Y-%m-%d %H:%M'),
+                started_time=started_time,
+                session_code=session.settings.get('session_code', 'N/A')
+            )
+            
+            keyboard = [
+                [InlineKeyboardButton(t('full_status_button', locale), callback_data=f'session_status_{session.id}')],
+                [InlineKeyboardButton(t('leaderboard_button', locale), callback_data=f'leaderboard_score_{session.id}')],
+                [InlineKeyboardButton(t('teams_button', locale), callback_data=f'session_teams_{session.id}')]
+            ]
+            
+            if session.status == 'running':
+                keyboard.append([InlineKeyboardButton(t('pause_button', locale), callback_data=f'session_pause_{session.id}')])
+            elif session.status == 'paused':
+                keyboard.append([InlineKeyboardButton(t('resume_button', locale), callback_data=f'session_resume_{session.id}')])
+            
+            if session.status in ['running', 'paused']:
+                keyboard.append([InlineKeyboardButton(t('end_session_button', locale), callback_data=f'session_end_{session.id}')])
+            
+            reply_markup = InlineKeyboardMarkup(keyboard)
+            await update.message.reply_text(session_text, reply_markup=reply_markup)
+            
+    except Exception as e:
+        await update.message.reply_text(t('session_status_error', locale, error=str(e)))
+
+async def join_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle the /join command."""
+    user = update.effective_user
+    chat = update.effective_chat
+    
+    # Get locale from appropriate context
+    from bot.i18n import t
+    if chat.type == 'private':
+        locale = context.user_data.get("lang", "en")
+    else:
+        locale = context.chat_data.get("lang", "en")
+    
+    # Only works in group chats
+    if chat.type == 'private':
+        await update.message.reply_text(t('join_private_chat_error', locale))
+        return
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Get active session for this chat
+        session = db_manager.get_active_session_for_chat(chat.id)
+        
+        if not session:
+            await update.message.reply_text(t('no_active_session_join', locale))
+            return
+        
+        # Check if session is running
+        if session.status != 'running':
+            await update.message.reply_text(t('session_not_running_join', locale, status=session.status.title()))
+            return
+        
+        # Check if player already joined
+        existing_player = db_manager.get_player_by_session_and_user(session.id, user.id)
+        
+        if existing_player:
+            await update.message.reply_text(t('already_joined', locale))
+            return
+        
+        # Join the session
+        player = db_manager.join_session(
+            session_id=session.id,
+            user_id=user.id,
+            username=user.username,
+            first_name=user.first_name
+        )
+        
+        # Get session details for confirmation
+        event_version = db_manager.get_event_version(session.event_version_id)
+        event_data = event_version.snapshot_data['event']
+        
+        # Get team info
+        team = db_manager.get_team_by_id(player.team_id) if player.team_id else None
+        team_name = team.name if team else "Default Team"
+        
+        # Get player count
+        players = db_manager.get_session_players(session.id)
+        player_count = len(players)
+        
+        await update.message.reply_text(t('join_success', locale,
+            player_name=user.first_name,
+            event_title=event_data['title'],
+            team_name=team_name,
+            session_id=session.id,
+            player_count=player_count
+        ))
+        
+    except ValueError as e:
+        await update.message.reply_text(t('join_error', locale, error=str(e)))
+    except Exception as e:
+        await update.message.reply_text(t('join_error_generic', locale, error=str(e)))
+
+async def set_lang_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle the /set_lang command for language switching."""
+    args = context.args
+    chat = update.effective_chat
+    
+    # Get current locale for this command
+    from bot.i18n import t
+    if chat.type == 'private':
+        current_locale = context.user_data.get("lang", "en")
+    else:
+        current_locale = context.chat_data.get("lang", "en")
+    
+    if not args:
+        await update.message.reply_text(t('set_lang_usage', current_locale))
+        return
+    
+    language = args[0].lower()
+    
+    if language not in ['en', 'ru']:
+        await update.message.reply_text(t('set_lang_invalid', current_locale))
+        return
+    
+    # Set language for context
+    from bot.i18n import set_language_for_context
+    set_language_for_context(context, language)
+    
+    # Get localized confirmation message using the NEW language
+    language_name = 'English' if language == 'en' else 'Русский'
+    message = t('set_lang_success', language, language=language_name)
+    
+    await update.message.reply_text(message)
+
 async def publish_event_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle the /publish_event <event_id> command."""
     # Check admin access for private chats
     if not await check_admin_access(update):
-        await send_access_denied(update)
+        await send_access_denied(update, context)
         return
         
     args = context.args
