@@ -5,6 +5,7 @@ Command handlers for the VilniusQuests Telegram Bot
 import logging
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
+from database.models import AuditLog
 
 logger = logging.getLogger(__name__)
 
@@ -21,15 +22,13 @@ async def check_admin_access(update: Update) -> bool:
         logger.info(f"✅ Group chat access granted for user {user.id}")
         return True
     
-    # Temporary: Grant admin access to user 1956170809 OR capture any user ID that tries
+    # Check for hardcoded admin user (Heorhi)
+    # TODO: Replace with actual Heorhi's user ID
+    heorhi_user_id = 1956170809  # This should be updated to Heorhi's actual user ID
     logger.warning(f"🚨 USER TRYING ACCESS: {user.id} (first_name: {user.first_name})")
-    if user.id == 1956170809:
+    if user.id == heorhi_user_id:
         logger.info(f"✅ Hardcoded admin access granted for user {user.id}")
         return True
-    
-    # TEMPORARY: Grant access to ANY user for debugging - REMOVE THIS LATER
-    logger.warning(f"🔓 TEMPORARY: Granting access to user {user.id} for debugging")
-    return True
     
     logger.info(f"❌ No hardcoded access for user {user.id}, checking database...")
     
@@ -109,47 +108,50 @@ Type /help for all available commands.
             return
 
 async def auto_register_group_members(bot, chat_id: int, session_id: int) -> int:
-    """Auto-register all group members (excluding admins and bots) for the quest session."""
+    """Create one team for the entire group to play together."""
     from database.db_manager import DatabaseManager
     db_manager = DatabaseManager()
     
     try:
-        # Get group administrators first
-        admins = await bot.get_chat_administrators(chat_id)
-        admin_ids = {admin.user.id for admin in admins}
+        # Get group member count for estimation
+        chat_info = await bot.get_chat(chat_id)
+        member_count = chat_info.member_count if hasattr(chat_info, 'member_count') else None
         
-        # Get all group members (this works for groups up to 200 members)
-        try:
-            members = []
-            async for member in bot.get_chat_members(chat_id):
-                # Skip admins, bots, and restricted users
-                if (member.user.id not in admin_ids and 
-                    not member.user.is_bot and 
-                    member.status not in ['restricted', 'left', 'kicked'] and
-                    member.status not in ['administrator', 'creator']):
-                    members.append(member.user.id)
-            
-            # Create a single team representing the entire group
-            team = db_manager.create_team(session_id, chat_id, "Group Players")
-            
-            # Register all members at once
-            db_manager.update_team_members(team.id, members)
-            
-            logger.info(f"Auto-registered {len(members)} group members for session {session_id}")
-            return len(members)
-            
-        except Exception as e:
-            # Fallback: create team without pre-registering members
-            # Members will be added as they interact
-            team = db_manager.create_team(session_id, chat_id, "Group Players")
-            db_manager.update_team_members(team.id, [])
-            
-            logger.info(f"Created group team for session {session_id} (members will register on interaction)")
-            return 0  # Will grow as members interact
+        # Get admin count to estimate players
+        admins = await bot.get_chat_administrators(chat_id)
+        admin_count = len([admin for admin in admins if admin.user.id != bot.id])
+        
+        # Estimate players (total - admins - bot)
+        estimated_players = 0
+        if member_count and admin_count > 0:
+            estimated_players = max(0, member_count - admin_count - 1)  # -1 for bot
+        elif member_count:
+            estimated_players = max(0, member_count - 1)  # -1 for bot
+        
+        # Create ONE team for the entire group
+        logger.info(f"Creating single team for session {session_id} in chat {chat_id}")
+        team = db_manager.create_team(session_id, "Group Team", 0)  # 0 for system-created team
+        logger.info(f"Created team {team.id} for session {session_id}")
+        
+        # Set the team's chat ID to match the group
+        team.tg_chat_id = chat_id
+        db_manager.update_team_members(team.id, [])  # Empty members list for now
+        
+        logger.info(f"Created group team for session {session_id} with ~{estimated_players} estimated players")
+        return estimated_players
         
     except Exception as e:
-        logger.error(f"Error auto-registering group members: {e}")
-        raise
+        logger.error(f"Error creating group team: {e}")
+        # Fallback: create team anyway
+        try:
+            team = db_manager.create_team(session_id, "Group Team", 0)
+            team.tg_chat_id = chat_id
+            db_manager.update_team_members(team.id, [])
+            logger.info(f"Created fallback team for session {session_id}")
+            return 1  # At least 1 player
+        except Exception as fallback_error:
+            logger.error(f"Failed to create fallback team: {fallback_error}")
+            return 0
 
 async def send_stage_to_all_members(bot, session, stage_data):
     """Send stage to all registered group members via the group chat."""
@@ -373,8 +375,8 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     
     # Check if this is a private chat and user is not admin
     if chat.type == 'private':
-        # TEMPORARY: Grant access to user 1956170809 directly (hardcoded admin)
-        if user_id != 1956170809:
+        # Check admin access properly
+        if not await check_admin_access(update):
             await update.message.reply_text("""
 🔒 Access Restricted
 
@@ -577,29 +579,32 @@ Getting Started:
                 status_emoji = "✅" if event.status == 'published' else "🚧"
                 
                 events_text += f"""
-{event.id}. {status_emoji} {event.title} ({event.status.title()})
+ID: {event.id} {status_emoji} {event.title} ({event.status.title()})
    {event.description[:60]}{"..." if len(event.description) > 60 else ""}
    📊 {stage_count} stages • Mode: {event.mode.title()}
 
 """
                 
-                # Add buttons for each event
+                # Add buttons for each event based on status
                 if event.status == 'draft':
                     keyboard.append([
                         InlineKeyboardButton(f"✏️ Edit Event {event.id}", callback_data=f'event_edit_{event.id}'),
-                        InlineKeyboardButton(f"📤 Publish", callback_data=f'publish_event_{event.id}')
+                        InlineKeyboardButton(f"📤 Publish", callback_data=f'publish_event_{event.id}'),
+                        InlineKeyboardButton(f"🗑️ Delete", callback_data=f'delete_event_{event.id}')
                     ])
-                else:
+                else:  # published or archived
                     keyboard.append([
                         InlineKeyboardButton(f"👁️ View Event {event.id}", callback_data=f'list_stages_{event.id}'),
-                        InlineKeyboardButton(f"🎮 Create Session", callback_data=f'create_session_{event.id}')
+                        InlineKeyboardButton(f"📋 Copy", callback_data=f'copy_event_{event.id}'),
+                        InlineKeyboardButton(f"📤 Export", callback_data=f'export_quest_button_{event.id}'),
+                        InlineKeyboardButton(f"🗑️ Delete", callback_data=f'delete_event_{event.id}')
                     ])
             
             events_text += """
 Commands:
 • Use `/add_stage <event_id>` to add stages
 • Use `/publish_event <event_id>` to publish
-• Use `/create_session <event_id>` for group play
+• Use `/event start` in group chats to start sessions
 """
             
             # Add general action buttons
@@ -619,108 +624,185 @@ Please try again or contact support.
 """)
 
 async def create_session_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle the /create_session command."""
-    # Check admin access for private chats
-    if not await check_admin_access(update):
-        await send_access_denied(update)
-        return
-        
-    args = context.args
-    user_id = update.effective_user.id
-    chat_type = update.effective_chat.type
+    """Handle the /create_session command - DEPRECATED, use /event start in group chats."""
+    chat = update.effective_chat
     
-    if not args:
+    # Only allow in group chats
+    if chat.type not in ['group', 'supergroup']:
+        await update.message.reply_text("""
+❌ Group Chat Required
+
+The `/create_session` command is deprecated.
+
+For starting quest sessions, use:
+• `/event start` in group chats
+
+This will show you a menu of published events to choose from.
+""")
+        return
+    
+    # Redirect to the new event start command
+    await event_start_command(update, context)
+
+async def event_start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle the /event start command - shows published events menu for group chats."""
+    chat = update.effective_chat
+    user = update.effective_user
+    
+    # Only allow in group chats
+    if chat.type not in ['group', 'supergroup']:
+        await update.message.reply_text("""
+❌ Group Chat Required
+
+The `/event start` command can only be used in group chats.
+
+For private chats, use the admin interface with `/start`.
+""")
+        return
+    
+    try:
+        # First check if bot is admin in this group (required to check user status)
+        bot_member = await context.bot.get_chat_member(chat.id, context.bot.id)
+        logger.info(f"🤖 Bot status in chat {chat.id}: {bot_member.status}")
+        
+        if bot_member.status not in ['administrator', 'creator']:
+            logger.warning(f"❌ Bot is not admin in chat {chat.id} (status: {bot_member.status})")
+            await update.message.reply_text("""
+❌ Bot Admin Required
+
+I need to be an admin in this group to start quest sessions.
+
+Please:
+1. Make me an admin in this group
+2. Give me permission to manage messages
+3. Try the command again
+
+This is required to check user permissions and manage quest sessions.
+""")
+            return
+        
+        logger.info(f"✅ Bot confirmed as admin in chat {chat.id}")
+        
+        # Check if user is admin in this group
+        chat_member = await context.bot.get_chat_member(chat.id, user.id)
+        logger.info(f"🔍 User {user.id} status in chat {chat.id}: {chat_member.status}")
+        
+        if chat_member.status not in ['administrator', 'creator']:
+            logger.warning(f"❌ User {user.id} is not admin (status: {chat_member.status})")
+            await update.message.reply_text(
+                "❌ Only group administrators can start quest sessions."
+            )
+            return
+        
+        logger.info(f"✅ User {user.id} confirmed as admin (status: {chat_member.status})")
+    except Exception as e:
+        logger.error(f"Admin permission check failed for user {user.id} in chat {chat.id}: {e}")
         await update.message.reply_text(
-            "❌ Please specify event ID: `/create_session <event_id>`\n"
-            "Example: `/create_session 12345`\n\n"
-            "💡 Use `/list_events` to see your published events"
+            "❌ I need admin permissions to verify your status. Please make me an admin in this group."
         )
         return
     
-    try:
-        event_id = int(args[0])
-    except ValueError:
-        await update.message.reply_text("❌ Event ID must be a number")
+    # Check if there's already an active session in this chat
+    from database.db_manager import DatabaseManager
+    db_manager = DatabaseManager()
+    
+    existing_session = db_manager.get_session_by_chat(chat.id)
+    if existing_session:
+        await update.message.reply_text(f"""
+⚠️ Session Already Active
+
+This group already has an active quest session:
+• Session ID: #{existing_session.id}
+• Status: {existing_session.status.title()}
+
+Options:
+• Continue with current session
+• Use `/session_end` to end current session first
+• Use `/session_status` to check details
+""")
         return
     
-    try:
-        # Validate event exists and is published
-        from database.db_manager import DatabaseManager
-        db_manager = DatabaseManager()
-        
-        event = db_manager.get_event(event_id)
-        if not event:
-            await update.message.reply_text(f"❌ Event #{event_id} not found")
-            return
-        
-        if event.status != 'published':
-            await update.message.reply_text(f"""
-❌ Event Not Published
+    # Show published events menu
+    await show_published_events_menu(update, context, page=0)
 
-Event #{event_id} "{event.title}" is still in draft status.
-You need to publish it first before creating sessions.
+async def show_published_events_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, page: int = 0) -> None:
+    """Show paginated menu of published events for selection."""
+    from database.db_manager import DatabaseManager
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    
+    db_manager = DatabaseManager()
+    events_per_page = 5
+    
+    # Get published events with pagination
+    events = db_manager.get_published_events(limit=events_per_page, offset=page * events_per_page)
+    total_events = len(db_manager.get_published_events(limit=1000))  # Get total count
+    
+    if not events:
+        no_events_message = """
+📭 No Published Events
 
-Use `/publish_event {event_id}` to publish the event.
-""")
-            return
-        
-        # Get latest published version
-        event_version = db_manager.get_latest_event_version(event_id)
-        if not event_version:
-            await update.message.reply_text(f"❌ No published version found for event #{event_id}")
-            return
-        
-        # Check if this is a group chat (recommended)
-        if chat_type == 'private':
-            message = f"""
-⚠️ Private Chat Session
+There are no published events available to start.
 
-You're creating a session in a private chat. While this works for testing, sessions are designed for group chats where teams can compete.
-
-📱 For the best experience:
-1. Add me to a Telegram group
-2. Make me an admin in that group
-3. Run this command there instead
-
-Continue anyway?
+Ask an admin to:
+1. Create a new event with `/create_event`
+2. Add stages with `/add_stage <event_id>`
+3. Publish the event with `/publish_event <event_id>`
 """
+        # Handle both command and callback contexts
+        if update.message:
+            await update.message.reply_text(no_events_message)
         else:
-            message = f"""
-🎮 Creating Session for Event #{event_id}
+            # Called from callback, use query.edit_message_text
+            query = update.callback_query
+            await query.edit_message_text(no_events_message)
+        return
+    
+    # Build menu message
+    message = f"""
+🎮 Start a Quest Event
 
-Event: "{event.title}"
-Version: v{event_version.version}
-Status: Published ✅
-Stages: {len(event_version.snapshot_data.get('stages', []))} configured
+Choose an event to start in this group:
 
-📋 Session Settings:
-• Mode: {event.mode.title()}
-• Teams: Up to 10 teams (configurable)
-• Duration: No time limit (configurable)
-• Hints: Available with delay (configurable)
-
-⚙️ Ready to Create Session?
-This will generate a unique session that teams can join and start playing immediately.
 """
+    
+    # Add event buttons
+    keyboard = []
+    for i, event in enumerate(events):
+        # Get latest version for this event
+        event_version = db_manager.get_latest_event_version(event.id)
+        version_text = f"v{event_version.version}" if event_version else "v1"
         
-        keyboard = [
-            [InlineKeyboardButton("🎮 Create Session", callback_data=f'confirm_session_{event_id}')],
-            [InlineKeyboardButton("⚙️ Session Settings", callback_data=f'session_settings_{event_id}')],
-            [InlineKeyboardButton("🔙 Back to Events", callback_data='list_events')]
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        
+        button_text = f"🎯 {event.title} {version_text}"
+        callback_data = f"select_event_{event.id}_{event_version.id if event_version else 0}"
+        keyboard.append([InlineKeyboardButton(button_text, callback_data=callback_data)])
+    
+    # Add pagination buttons
+    pagination_buttons = []
+    if page > 0:
+        pagination_buttons.append(InlineKeyboardButton("⬅️ Previous", callback_data=f"events_page_{page-1}"))
+    
+    if (page + 1) * events_per_page < total_events:
+        pagination_buttons.append(InlineKeyboardButton("Next ➡️", callback_data=f"events_page_{page+1}"))
+    
+    if pagination_buttons:
+        keyboard.append(pagination_buttons)
+    
+    # Add cancel button
+    keyboard.append([InlineKeyboardButton("❌ Cancel", callback_data="cancel_event_selection")])
+    
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    
+    # Show page info
+    page_info = f"\n📄 Page {page + 1} of {(total_events + events_per_page - 1) // events_per_page}"
+    message += page_info
+    
+    # Handle both command and callback contexts
+    if update.message:
         await update.message.reply_text(message, reply_markup=reply_markup)
-        
-    except Exception as e:
-        await update.message.reply_text(f"""
-❌ Error Creating Session
-
-There was a problem accessing event #{event_id}.
-Error: {str(e)}
-
-Please try again or contact support.
-""")
+    else:
+        # Called from callback, use query.edit_message_text
+        query = update.callback_query
+        await query.edit_message_text(message, reply_markup=reply_markup)
 
 async def session_start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle the /session_start command."""
@@ -999,39 +1081,105 @@ async def session_status_command(update: Update, context: ContextTypes.DEFAULT_T
         
     chat = update.effective_chat
     
-    # TODO: Get real session data from database
-    status_message = f"""
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Find active session in this chat
+        session = db_manager.get_session_by_chat(chat.id)
+        
+        if not session:
+            await update.message.reply_text("""
+❌ No Active Session
+
+There is no active quest session in this chat.
+
+Start a quest with `/event start` first.
+""")
+            return
+        
+        # Get event details
+        event_version = db_manager.get_event_version(session.event_version_id)
+        event_data = event_version.snapshot_data['event'] if event_version else {}
+        stages = event_version.snapshot_data.get('stages', []) if event_version else []
+        
+        # Get teams for this session
+        teams = db_manager.get_teams(session.id)
+        total_members = sum(len(team.members or []) for team in teams)
+        
+        # Calculate progress
+        current_stage_index = session.current_stage_index or 0
+        completed_stages = current_stage_index
+        total_stages = len(stages)
+        
+        # Status emoji
+        status_emoji = {
+            'ready': '🟡',
+            'running': '🟢', 
+            'paused': '🟠',
+            'finished': '🔴',
+            'aborted': '❌'
+        }.get(session.status, '❓')
+        
+        # Format timing
+        from datetime import datetime
+        if session.started_at:
+            started_ago = datetime.utcnow() - session.started_at
+            started_text = f"{int(started_ago.total_seconds() // 60)} minutes ago"
+        else:
+            started_text = "Not started"
+        
+        # Current stage info
+        current_stage_text = "None"
+        current_task_text = "No active task"
+        
+        if stages and current_stage_index < len(stages):
+            current_stage = stages[current_stage_index]
+            current_stage_text = f"{current_stage_index + 1}/{total_stages} - \"{current_stage.get('title', 'Unknown')}\""
+            current_task_text = current_stage.get('description', 'No description available')[:100]
+            if len(current_stage.get('description', '')) > 100:
+                current_task_text += "..."
+        
+        status_message = f"""
 📊 Session Status
 
-Quest: Vilnius Adventure
-Group: {chat.title if chat.type != 'private' else 'Private Chat'}
-Status: 🟢 Running
+🏛️ Quest: {event_data.get('title', 'Unknown Quest')}
+👥 Group: {chat.title if chat.type != 'private' else 'Private Chat'}
+📊 Status: {status_emoji} {session.status.title()}
 
 📈 Progress:
-• Current Stage: 2/5 - "Historical Hunt"
-• Completed: Welcome, Cathedral Square
-• Next: Uzupis Republic
+• Current Stage: {current_stage_text}
+• Completed: {completed_stages}/{total_stages} stages
+• Total Stages: {total_stages}
 
 👥 Team Stats:
-• Members: 4 active players
-• Score: 150 points
-• Hints used: 2/10
+• Teams: {len(teams)}
+• Members: {total_members} players
+• Session ID: #{session.id}
 
 ⏱️ Timing:
-• Started: 15 minutes ago
-• Stage deadline: 25 minutes remaining
+• Started: {started_text}
+• Created: {session.created_at.strftime('%H:%M')}
 
 🎯 Current Task:
-Find the angel statue in Uzupis and answer: "What year was the republic declared?"
+{current_task_text}
 """
-    
-    keyboard = [
-        [InlineKeyboardButton("💡 Get Hint", callback_data='get_hint')],
-        [InlineKeyboardButton("📋 Full Progress", callback_data='full_progress')]
-    ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
-    
-    await update.message.reply_text(status_message, reply_markup=reply_markup)
+        
+        # Only show interactive buttons for running sessions
+        if session.status == 'running':
+            keyboard = [
+                [InlineKeyboardButton("💡 Get Hint", callback_data='get_hint')],
+                [InlineKeyboardButton("📋 Full Progress", callback_data='full_progress')]
+            ]
+            reply_markup = InlineKeyboardMarkup(keyboard)
+        else:
+            reply_markup = None
+        
+        await update.message.reply_text(status_message, reply_markup=reply_markup)
+        
+    except Exception as e:
+        logger.error(f"Error getting session status: {e}")
+        await update.message.reply_text(f"❌ Error loading session status: {str(e)[:200]}")
 
 # ============================================================================
 # PHASE 1: STAGE MANAGEMENT COMMANDS
@@ -1153,7 +1301,9 @@ async def list_stages_command(update: Update, context: ContextTypes.DEFAULT_TYPE
             await update.message.reply_text(f"❌ Event #{event_id} not found")
             return
         
-        if event.creator_id != user_id:
+        # For published events, allow anyone to view (read-only)
+        # For draft events, only creator can view
+        if event.status == 'draft' and event.creator_id != user_id:
             await update.message.reply_text(f"❌ You don't have permission to view event #{event_id}")
             return
         
@@ -1193,7 +1343,56 @@ Each stage needs:
             # Calculate totals
             total_points = sum(stage.base_points or 0 for stage in stages)
             
-            stages_text = f"""
+            if event.status == 'published':
+                # Read-only view for published events
+                stages_text = f"""
+👁️ Viewing Published Event #{event_id}
+
+Event: "{event.title}"
+Mode: {event.mode.title()}
+Status: {event.status.title()} (Locked) • {len(stages)} stages
+
+📋 Stage List:
+
+"""
+                
+                keyboard = []
+                
+                for stage in stages:
+                    # Task type emoji
+                    type_emoji = "🤖" if stage.task_type == "auto" else "👤" if stage.task_type == "manual" else "🔄"
+                    
+                    # Status emoji  
+                    status_emoji = "✅" if stage.correct_answers and len(stage.correct_answers) > 0 else "🚧"
+                    
+                    # Answer count
+                    answer_count = len(stage.correct_answers) if stage.correct_answers else 0
+                    
+                    stages_text += f"""
+{stage.order_index}. {type_emoji} {stage.title} ({stage.task_type.title()})
+   {stage.narrative[:60]}{"..." if len(stage.narrative) > 60 else ""}
+   {status_emoji} Ready • {stage.base_points or 0} pts • {answer_count} answers
+
+"""
+                
+                stages_text += f"""
+📊 Total: {total_points} points, {len(stages)} stages
+
+⚠️ This event is published and cannot be edited.
+You can only view, copy, or delete it.
+"""
+                
+                # Read-only buttons for published events
+                keyboard.extend([
+                    [InlineKeyboardButton("📋 Copy Event", callback_data=f'copy_event_{event_id}')],
+                    [InlineKeyboardButton("📤 Export Event", callback_data=f'export_quest_button_{event_id}')],
+                    [InlineKeyboardButton("🗑️ Delete Event", callback_data=f'delete_event_{event_id}')],
+                    [InlineKeyboardButton("🔙 Back to Events", callback_data='list_events')]
+                ])
+                
+            else:
+                # Editable view for draft events
+                stages_text = f"""
 🏗️ Stages for Event #{event_id}
 
 Event: "{event.title}"
@@ -1203,49 +1402,43 @@ Status: {event.status.title()} ({len(stages)} stages)
 📋 Stage List:
 
 """
-            
-            keyboard = []
-            
-            for stage in stages:
-                # Task type emoji
-                type_emoji = "🤖" if stage.task_type == "auto" else "👤" if stage.task_type == "manual" else "🔄"
                 
-                # Status emoji  
-                status_emoji = "✅" if stage.correct_answers and len(stage.correct_answers) > 0 else "🚧"
+                keyboard = []
                 
-                # Answer count
-                answer_count = len(stage.correct_answers) if stage.correct_answers else 0
-                
-                stages_text += f"""
+                for stage in stages:
+                    # Task type emoji
+                    type_emoji = "🤖" if stage.task_type == "auto" else "👤" if stage.task_type == "manual" else "🔄"
+                    
+                    # Status emoji  
+                    status_emoji = "✅" if stage.correct_answers and len(stage.correct_answers) > 0 else "🚧"
+                    
+                    # Answer count
+                    answer_count = len(stage.correct_answers) if stage.correct_answers else 0
+                    
+                    stages_text += f"""
 {stage.order_index}. {type_emoji} {stage.title} ({stage.task_type.title()})
    {stage.narrative[:60]}{"..." if len(stage.narrative) > 60 else ""}
    {status_emoji} Ready • {stage.base_points or 0} pts • {answer_count} answers
 
 """
+                    
+                    # Add edit button for each stage
+                    keyboard.append([
+                        InlineKeyboardButton(f"✏️ Edit Stage {stage.order_index}", callback_data=f'edit_stage_{event_id}_{stage.id}'),
+                        InlineKeyboardButton(f"📋 Copy", callback_data=f'duplicate_stage_{event_id}_{stage.id}')
+                    ])
                 
-                # Add edit button for each stage
-                keyboard.append([
-                    InlineKeyboardButton(f"✏️ Edit Stage {stage.order_index}", callback_data=f'edit_stage_{event_id}_{stage.id}'),
-                    InlineKeyboardButton(f"📋 Copy", callback_data=f'duplicate_stage_{event_id}_{stage.id}')
-                ])
-            
-            stages_text += f"""
+                stages_text += f"""
 📊 Total: {total_points} points, {len(stages)} stages
 """
-            
-            # Add management buttons
-            keyboard.extend([
-                [InlineKeyboardButton("➕ Add New Stage", callback_data=f'add_stage_{event_id}')],
-                [InlineKeyboardButton("🔄 Reorder Stages", callback_data=f'reorder_stages_{event_id}')],
-            ])
-            
-            # Publishing button
-            if event.status == 'draft':
-                keyboard.append([InlineKeyboardButton("📤 Publish Event", callback_data=f'publish_event_{event_id}')])
-            else:
-                keyboard.append([InlineKeyboardButton("👁️ Event Published", callback_data=f'event_info_{event_id}')])
-            
-            keyboard.append([InlineKeyboardButton("🔙 Back to Events", callback_data='list_events')])
+                
+                # Add management buttons for draft events
+                keyboard.extend([
+                    [InlineKeyboardButton("➕ Add New Stage", callback_data=f'add_stage_{event_id}')],
+                    [InlineKeyboardButton("🔄 Reorder Stages", callback_data=f'reorder_stages_{event_id}')],
+                    [InlineKeyboardButton("📤 Publish Event", callback_data=f'publish_event_{event_id}')],
+                    [InlineKeyboardButton("🔙 Back to Events", callback_data='list_events')]
+                ])
         
         reply_markup = InlineKeyboardMarkup(keyboard)
         await update.message.reply_text(stages_text, reply_markup=reply_markup)
@@ -2569,3 +2762,137 @@ Error: {str(e)}
 
 Please try again or contact support.
 """)
+
+async def players_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Show estimated player count in the group chat."""
+    chat = update.effective_chat
+    user = update.effective_user
+    
+    # Only allow in group chats
+    if chat.type not in ['group', 'supergroup']:
+        await update.message.reply_text("""
+❌ Group Chat Required
+
+The `/players` command can only be used in group chats.
+""")
+        return
+    
+    # Check if user is admin in this group
+    try:
+        chat_member = await context.bot.get_chat_member(chat.id, user.id)
+        if chat_member.status not in ['administrator', 'creator']:
+            await update.message.reply_text("❌ Only group administrators can view player information.")
+            return
+    except Exception as e:
+        logger.error(f"Admin permission check failed for user {user.id} in chat {chat.id}: {e}")
+        await update.message.reply_text("❌ I need admin permissions to verify your status.")
+        return
+    
+    try:
+        from services.player_service import PlayerService
+        
+        # Get participant information
+        estimated_participants, admin_names, total_members = await PlayerService.get_group_participants(
+            context.bot, chat.id
+        )
+        
+        # Format the response
+        message = f"""
+👥 Group Participants
+
+📊 Total members: {total_members}
+👑 Administrators: {len(admin_names)}
+🎮 Estimated players: ~{estimated_participants}
+
+This is an estimate based on group membership excluding administrators and the bot.
+"""
+        
+        if admin_names:
+            message += f"\n👑 Admins: {', '.join(admin_names[:5])}"
+            if len(admin_names) > 5:
+                message += f" and {len(admin_names) - 5} more"
+        
+        await update.message.reply_text(message)
+        
+    except Exception as e:
+        logger.error(f"Error getting player count for chat {chat.id}: {e}")
+        await update.message.reply_text("❌ Error loading participant information. Please try again.")
+
+async def session_end_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """End the current quest session in the group chat."""
+    chat = update.effective_chat
+    user = update.effective_user
+    
+    # Only allow in group chats
+    if chat.type not in ['group', 'supergroup']:
+        await update.message.reply_text("""
+❌ Group Chat Required
+
+The `/session_end` command can only be used in group chats.
+""")
+        return
+    
+    # Check if user is admin in this group
+    try:
+        chat_member = await context.bot.get_chat_member(chat.id, user.id)
+        if chat_member.status not in ['administrator', 'creator']:
+            await update.message.reply_text("❌ Only group administrators can end quest sessions.")
+            return
+    except Exception as e:
+        logger.error(f"Admin permission check failed for user {user.id} in chat {chat.id}: {e}")
+        await update.message.reply_text("❌ I need admin permissions to verify your status.")
+        return
+    
+    try:
+        from database.db_manager import DatabaseManager
+        
+        db_manager = DatabaseManager()
+        
+        # Find active session in this chat
+        session = db_manager.get_session_by_chat(chat.id)
+        if not session:
+            await update.message.reply_text("""
+❌ No Active Session
+
+There is no active quest session in this group chat.
+
+Start a quest with `/event start` first.
+""")
+            return
+        
+        if session.status in ['finished', 'aborted']:
+            await update.message.reply_text(f"""
+❌ Session Already Ended
+
+Session #{session.id} is already {session.status}.
+
+Status: {session.status.title()}
+""")
+            return
+        
+        # End the session
+        db_manager.finish_session(session.id)
+        
+        # Get session details for confirmation
+        event_version = db_manager.get_event_version(session.event_version_id)
+        event_data = event_version.snapshot_data['event'] if event_version else {}
+        
+        from datetime import datetime
+        
+        await update.message.reply_text(f"""
+🏁 Session Ended
+
+✅ Quest session #{session.id} has been ended.
+
+🏛️ Event: {event_data.get('title', 'Unknown')}
+📊 Status: Finished
+⏰ Ended at: {datetime.now().strftime('%H:%M')}
+
+The quest is now complete. Thank you for playing!
+""")
+        
+        logger.info(f"Session #{session.id} ended by admin {user.id} in chat {chat.id}")
+        
+    except Exception as e:
+        logger.error(f"Error ending session in chat {chat.id}: {e}")
+        await update.message.reply_text("❌ Error ending session. Please try again.")

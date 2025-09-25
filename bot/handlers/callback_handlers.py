@@ -19,6 +19,10 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     data = query.data
     logger.info(f"🔘 Button callback received: '{data}' from user {update.effective_user.id}")
     
+    # Debug logging for group chat callbacks
+    if update.effective_chat.type in ['group', 'supergroup']:
+        logger.info(f"🔘 Group chat callback: {data} in chat {update.effective_chat.id}")
+    
     if data == 'create_event':
         await handle_create_event_callback(update, context)
     elif data == 'list_events':
@@ -49,6 +53,8 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_session_pause_callback(update, context, data)
     elif data.startswith('session_end_'):
         await handle_session_end_callback(update, context, data)
+    elif data.startswith('confirm_end_'):
+        await handle_confirm_end_callback(update, context, data)
     elif data.startswith('analytics_'):
         await handle_analytics_callback(update, context, data)
     elif data.startswith('leaderboard_'):
@@ -111,6 +117,19 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_move_stage_up_callback(update, context, data)
     elif data.startswith('move_stage_down_'):
         await handle_move_stage_down_callback(update, context, data)
+    # Event selection and confirmation callbacks
+    elif data.startswith('events_page_'):
+        await handle_events_page_callback(update, context, data)
+    elif data.startswith('select_event_'):
+        await handle_select_event_callback(update, context, data)
+    elif data.startswith('confirm_start_'):
+        await handle_confirm_start_callback(update, context, data)
+    elif data == 'cancel_event_selection':
+        await handle_cancel_event_selection_callback(update, context, data)
+    elif data.startswith('copy_event_'):
+        await handle_copy_event_callback(update, context, data)
+    elif data.startswith('delete_event_'):
+        await handle_delete_event_callback(update, context, data)
     elif data.startswith('list_stages_'):
         await handle_list_stages_callback(update, context, data)
     elif data.startswith('session_quick_'):
@@ -239,24 +258,32 @@ Create engaging stages with puzzles, challenges, and discoveries around the beau
                 status_emoji = "🏗️" if event.status == 'draft' else "📤" if event.status == 'published' else "🔒"
                 
                 events_text += f"""
-{i}. {status_emoji} {event.title} ({event.status.title()})
+ID: {event.id} {status_emoji} {event.title} ({event.status.title()})
 *{event.description}*
 📊 {stage_count} stages • Mode: Auto
 
 """
                 
-                # Add action buttons for each event
-                keyboard.append([
-                    InlineKeyboardButton(f"✏️ Edit", callback_data=f'event_edit_{event.id}'),
-                    InlineKeyboardButton(f"📤 Export", callback_data=f'export_quest_button_{event.id}'),
-                    InlineKeyboardButton(f"🎮 Publish", callback_data=f'publish_event_{event.id}') if event.status == 'draft' else InlineKeyboardButton(f"🎮 Session", callback_data=f'event_session_{event.id}')
-                ])
+                # Add action buttons for each event based on status
+                if event.status == 'draft':
+                    keyboard.append([
+                        InlineKeyboardButton(f"✏️ Edit", callback_data=f'event_edit_{event.id}'),
+                        InlineKeyboardButton(f"📤 Publish", callback_data=f'publish_event_{event.id}'),
+                        InlineKeyboardButton(f"🗑️ Delete", callback_data=f'delete_event_{event.id}')
+                    ])
+                else:  # published or archived
+                    keyboard.append([
+                        InlineKeyboardButton(f"👁️ View", callback_data=f'list_stages_{event.id}'),
+                        InlineKeyboardButton(f"📋 Copy", callback_data=f'copy_event_{event.id}'),
+                        InlineKeyboardButton(f"📤 Export", callback_data=f'export_quest_button_{event.id}'),
+                        InlineKeyboardButton(f"🗑️ Delete", callback_data=f'delete_event_{event.id}')
+                    ])
             
             events_text += """
 Commands:
 • Use `/add_stage <event_id>` to add stages
 • Use `/publish_event <event_id>` to publish
-• Use `/create_session <event_id>` for group play
+• Use `/event start` in group chats to start sessions
 """
             
             # Add general action buttons
@@ -411,7 +438,33 @@ async def show_event_editor(query, event_id: str) -> None:
         stages = db_manager.get_stages(int(event_id))
         stages_count = len(stages)
         
-        editor_message = f"""
+        # Check if event is published
+        if event.status == 'published':
+            # Show read-only view for published events
+            editor_message = f"""
+👁️ Viewing Published Event #{event_id}: {event.title}
+
+Event Details:
+• Title: {event.title}
+• Description: {event.description}
+• Stages: {stages_count} configured
+• Status: {event.status.title()} (Locked)
+• Created: {event.created_at.strftime('%Y-%m-%d %H:%M')}
+
+⚠️ This event is published and cannot be edited.
+You can only view, copy, or delete it (if no active sessions).
+"""
+            
+            keyboard = [
+                [InlineKeyboardButton("👁️ View Stages", callback_data=f'list_stages_{event_id}')],
+                [InlineKeyboardButton("📋 Copy Event", callback_data=f'copy_event_{event_id}')],
+                [InlineKeyboardButton("📤 Export Event", callback_data=f'export_quest_button_{event_id}')],
+                [InlineKeyboardButton("🗑️ Delete Event", callback_data=f'delete_event_{event_id}')],
+                [InlineKeyboardButton("🔙 Back to Events", callback_data='list_events')]
+            ]
+        else:
+            # Show editable interface for draft events
+            editor_message = f"""
 ✏️ Editing Event #{event_id}: {event.title}
 
 Current Settings:
@@ -423,17 +476,17 @@ Current Settings:
 
 📝 What would you like to edit?
 """
+            
+            keyboard = [
+                [InlineKeyboardButton("📝 Edit Title/Description", callback_data=f'event_edit_info_{event_id}')],
+                [InlineKeyboardButton("🏗️ Manage Stages", callback_data=f'event_stages_{event_id}')],
+                [InlineKeyboardButton("➕ Add Stage", callback_data=f'add_stage_{event_id}')],
+                [InlineKeyboardButton("📤 Publish Event", callback_data=f'publish_event_{event_id}')],
+                [InlineKeyboardButton("🗑️ Delete Event", callback_data=f'delete_event_{event_id}')],
+                [InlineKeyboardButton("🔙 Back to Events", callback_data='list_events')]
+            ]
         
-        keyboard = [
-            [InlineKeyboardButton("📝 Edit Title/Description", callback_data=f'event_edit_info_{event_id}')],
-            [InlineKeyboardButton("🏗️ Manage Stages", callback_data=f'event_stages_{event_id}')],
-            [InlineKeyboardButton("➕ Add Stage", callback_data=f'add_stage_{event_id}')],
-            [InlineKeyboardButton("📤 Publish Event", callback_data=f'publish_event_{event_id}')],
-            [InlineKeyboardButton("🗑️ Delete Event", callback_data=f'delete_event_{event_id}')],
-            [InlineKeyboardButton("🔙 Back to Events", callback_data='list_events')]
-        ]
         reply_markup = InlineKeyboardMarkup(keyboard)
-        
         await query.edit_message_text(editor_message, reply_markup=reply_markup)
         
     except Exception as e:
@@ -769,6 +822,19 @@ Please try again or contact support.
 async def handle_session_status_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle session status callback."""
     query = update.callback_query
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Check if user is admin in this group
+    try:
+        chat_member = await context.bot.get_chat_member(chat_id, user_id)
+        if chat_member.status not in ['administrator', 'creator']:
+            await query.answer("❌ Only group administrators can view session status.", show_alert=True)
+            return
+    except Exception as e:
+        logger.error(f"Admin permission check failed for user {user_id} in chat {chat_id}: {e}")
+        await query.answer("❌ I need admin permissions to verify your status.", show_alert=True)
+        return
     
     # Extract session_id from callback data
     session_id = int(data.split('_')[-1])
@@ -824,7 +890,9 @@ async def handle_session_status_callback(update: Update, context: ContextTypes.D
         # Add admin-only buttons for session creator or super admin
         user_id = update.effective_user.id
         session_creator_id = session.settings.get('creator_id') if session.settings else None
-        is_admin = user_id == 1956170809 or user_id == session_creator_id  # Super admin or session creator
+        # Check if user is super admin (Heorhi) or session creator
+        heorhi_user_id = 1956170809
+        is_admin = user_id == heorhi_user_id or user_id == session_creator_id
         
         if is_admin:
             keyboard.extend([
@@ -841,6 +909,19 @@ async def handle_session_status_callback(update: Update, context: ContextTypes.D
 async def handle_session_pause_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle session pause callback."""
     query = update.callback_query
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Check if user is admin in this group
+    try:
+        chat_member = await context.bot.get_chat_member(chat_id, user_id)
+        if chat_member.status not in ['administrator', 'creator']:
+            await query.answer("❌ Only group administrators can pause sessions.", show_alert=True)
+            return
+    except Exception as e:
+        logger.error(f"Admin permission check failed for user {user_id} in chat {chat_id}: {e}")
+        await query.answer("❌ I need admin permissions to verify your status.", show_alert=True)
+        return
     
     # Extract session_id from callback data
     session_id = int(data.split('_')[-1])
@@ -872,6 +953,19 @@ Resume with: `/session_start session:{session_id}`
 async def handle_session_end_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle session end callback."""
     query = update.callback_query
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Check if user is admin in this group
+    try:
+        chat_member = await context.bot.get_chat_member(chat_id, user_id)
+        if chat_member.status not in ['administrator', 'creator']:
+            await query.answer("❌ Only group administrators can manage sessions.", show_alert=True)
+            return
+    except Exception as e:
+        logger.error(f"Admin permission check failed for user {user_id} in chat {chat_id}: {e}")
+        await query.answer("❌ I need admin permissions to verify your status.", show_alert=True)
+        return
     
     # Extract session_id from callback data
     session_id = int(data.split('_')[-1])
@@ -895,6 +989,73 @@ Are you sure?
     reply_markup = InlineKeyboardMarkup(keyboard)
     
     await query.edit_message_text(confirm_message, reply_markup=reply_markup)
+
+async def handle_confirm_end_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle confirm end session callback."""
+    query = update.callback_query
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Check if user is admin in this group
+    try:
+        chat_member = await context.bot.get_chat_member(chat_id, user_id)
+        if chat_member.status not in ['administrator', 'creator']:
+            await query.answer("❌ Only group administrators can manage sessions.", show_alert=True)
+            return
+    except Exception as e:
+        logger.error(f"Admin permission check failed for user {user_id} in chat {chat_id}: {e}")
+        await query.answer("❌ I need admin permissions to verify your status.", show_alert=True)
+        return
+    
+    # Extract session_id from callback data
+    session_id = int(data.split('_')[-1])
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Get session details
+        session = db_manager.get_session_by_id(session_id)
+        if not session:
+            await query.answer("❌ Session not found.", show_alert=True)
+            return
+        
+        if session.status in ['finished', 'aborted']:
+            await query.answer("❌ Session is already ended.", show_alert=True)
+            return
+        
+        # End the session
+        success = db_manager.finish_session(session_id)
+        
+        if success:
+            # Get event details for confirmation
+            event_version = db_manager.get_event_version(session.event_version_id)
+            event_data = event_version.snapshot_data['event'] if event_version else {}
+            
+            from datetime import datetime
+            
+            success_message = f"""
+🏁 Session Ended Successfully
+
+✅ Quest session #{session_id} has been ended.
+
+🏛️ Event: {event_data.get('title', 'Unknown')}
+📊 Status: Finished
+⏰ Ended at: {datetime.now().strftime('%H:%M')}
+
+The quest is now complete. Thank you for playing!
+"""
+            
+            await query.edit_message_text(success_message)
+            await query.answer("✅ Session ended successfully!")
+            
+            logger.info(f"Session #{session_id} ended by admin {user_id} in chat {chat_id}")
+        else:
+            await query.answer("❌ Failed to end session.", show_alert=True)
+            
+    except Exception as e:
+        logger.error(f"Error ending session {session_id}: {e}")
+        await query.answer(f"❌ Error ending session: {str(e)[:100]}", show_alert=True)
 
 # ============================================================================
 # PHASE 6: ANALYTICS & LEADERBOARD CALLBACKS
@@ -1711,12 +1872,536 @@ async def handle_move_stage_down_callback(update: Update, context: ContextTypes.
 async def handle_list_stages_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle list stages (view event) callback."""
     query = update.callback_query
+    await query.answer()
     
     # Extract event_id from callback data
     event_id = data.split('_')[-1]
     
-    # Redirect to event editor (which shows event details)
-    await show_event_editor(query, event_id)
+    try:
+        from database.db_manager import DatabaseManager
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+        
+        db_manager = DatabaseManager()
+        
+        # Get event
+        event = db_manager.get_event(int(event_id))
+        if not event:
+            await query.edit_message_text("❌ Event not found")
+            return
+        
+        # Get stages
+        stages = db_manager.get_stages(int(event_id))
+        
+        if not stages:
+            stages_text = f"""
+👁️ Viewing Event #{event_id}
+
+Event: "{event.title}"
+Status: {event.status.title()}
+
+📭 No stages configured yet.
+
+"""
+            
+            keyboard = [
+                [InlineKeyboardButton("🔙 Back to Events", callback_data='list_events')]
+            ]
+        else:
+            # Calculate totals
+            total_points = sum(stage.base_points or 0 for stage in stages)
+            
+            if event.status == 'published':
+                # Read-only view for published events
+                stages_text = f"""
+👁️ Viewing Published Event #{event_id}
+
+Event: "{event.title}"
+Mode: {event.mode.title()}
+Status: {event.status.title()} (Locked) • {len(stages)} stages
+
+📋 Stage List:
+
+"""
+                
+                keyboard = []
+                
+                for stage in stages:
+                    # Task type emoji
+                    type_emoji = "🤖" if stage.task_type == "auto" else "👤" if stage.task_type == "manual" else "🔄"
+                    
+                    # Status emoji  
+                    status_emoji = "✅" if stage.correct_answers and len(stage.correct_answers) > 0 else "🚧"
+                    
+                    # Answer count
+                    answer_count = len(stage.correct_answers) if stage.correct_answers else 0
+                    
+                    stages_text += f"""
+{stage.order_index}. {type_emoji} {stage.title} ({stage.task_type.title()})
+   {stage.narrative[:60]}{"..." if len(stage.narrative) > 60 else ""}
+   {status_emoji} Ready • {stage.base_points or 0} pts • {answer_count} answers
+
+"""
+                
+                stages_text += f"""
+📊 Total: {total_points} points, {len(stages)} stages
+
+⚠️ This event is published and cannot be edited.
+You can only view, copy, or delete it.
+"""
+                
+                # Read-only buttons for published events
+                keyboard.extend([
+                    [InlineKeyboardButton("📋 Copy Event", callback_data=f'copy_event_{event_id}')],
+                    [InlineKeyboardButton("📤 Export Event", callback_data=f'export_quest_button_{event_id}')],
+                    [InlineKeyboardButton("🗑️ Delete Event", callback_data=f'delete_event_{event_id}')],
+                    [InlineKeyboardButton("🔙 Back to Events", callback_data='list_events')]
+                ])
+                
+            else:
+                # Editable view for draft events
+                stages_text = f"""
+🏗️ Stages for Event #{event_id}
+
+Event: "{event.title}"
+Mode: {event.mode.title()}
+Status: {event.status.title()} ({len(stages)} stages)
+
+📋 Stage List:
+
+"""
+                
+                keyboard = []
+                
+                for stage in stages:
+                    # Task type emoji
+                    type_emoji = "🤖" if stage.task_type == "auto" else "👤" if stage.task_type == "manual" else "🔄"
+                    
+                    # Status emoji  
+                    status_emoji = "✅" if stage.correct_answers and len(stage.correct_answers) > 0 else "🚧"
+                    
+                    # Answer count
+                    answer_count = len(stage.correct_answers) if stage.correct_answers else 0
+                    
+                    stages_text += f"""
+{stage.order_index}. {type_emoji} {stage.title} ({stage.task_type.title()})
+   {stage.narrative[:60]}{"..." if len(stage.narrative) > 60 else ""}
+   {status_emoji} Ready • {stage.base_points or 0} pts • {answer_count} answers
+
+"""
+                    
+                    # Add edit button for each stage
+                    keyboard.append([
+                        InlineKeyboardButton(f"✏️ Edit Stage {stage.order_index}", callback_data=f'edit_stage_{event_id}_{stage.id}'),
+                        InlineKeyboardButton(f"📋 Copy", callback_data=f'duplicate_stage_{event_id}_{stage.id}')
+                    ])
+                
+                stages_text += f"""
+📊 Total: {total_points} points, {len(stages)} stages
+"""
+                
+                # Add management buttons for draft events
+                keyboard.extend([
+                    [InlineKeyboardButton("➕ Add New Stage", callback_data=f'add_stage_{event_id}')],
+                    [InlineKeyboardButton("🔄 Reorder Stages", callback_data=f'reorder_stages_{event_id}')],
+                    [InlineKeyboardButton("📤 Publish Event", callback_data=f'publish_event_{event_id}')],
+                    [InlineKeyboardButton("🔙 Back to Events", callback_data='list_events')]
+                ])
+        
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        await query.edit_message_text(stages_text, reply_markup=reply_markup)
+        
+    except Exception as e:
+        await query.edit_message_text(f"❌ Error loading stages: {str(e)}")
+        logger.error(f"Error loading stages for event {event_id}: {e}")
+
+# ============================================================================
+# PHASE 7: EVENT SELECTION AND CONFIRMATION CALLBACKS
+# ============================================================================
+
+async def handle_events_page_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle pagination for events menu."""
+    query = update.callback_query
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Check if user is admin in this group
+    try:
+        chat_member = await context.bot.get_chat_member(chat_id, user_id)
+        if chat_member.status not in ['administrator', 'creator']:
+            await query.answer("❌ Only group administrators can start quest sessions.", show_alert=True)
+            return
+    except Exception as e:
+        logger.error(f"Admin permission check failed for user {user_id} in chat {chat_id}: {e}")
+        await query.answer("❌ I need admin permissions to verify your status.", show_alert=True)
+        return
+    
+    await query.answer()
+    
+    logger.info(f"📄 Events page callback: {data}")
+    
+    try:
+        # Extract page number
+        page = int(data.split('_')[-1])
+        logger.info(f"📄 Showing events page: {page}")
+        
+        # Show the events menu for the requested page
+        from handlers.command_handlers import show_published_events_menu
+        await show_published_events_menu(update, context, page=page)
+    except (ValueError, IndexError) as e:
+        logger.error(f"Error parsing page callback data: {data}, error: {e}")
+        await query.answer("❌ Invalid page data", show_alert=True)
+    except Exception as e:
+        logger.error(f"Error showing events page: {e}")
+        await query.answer("❌ Error loading events", show_alert=True)
+
+async def handle_select_event_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle event selection from the menu."""
+    query = update.callback_query
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Check if user is admin in this group
+    try:
+        chat_member = await context.bot.get_chat_member(chat_id, user_id)
+        if chat_member.status not in ['administrator', 'creator']:
+            await query.answer("❌ Only admins can start games", show_alert=True)
+            return
+    except Exception:
+        await query.answer("❌ Admin permission check failed", show_alert=True)
+        return
+    
+    # Extract event and version IDs
+    parts = data.split('_')
+    event_id = int(parts[2])
+    event_version_id = int(parts[3])
+    
+    try:
+        from database.db_manager import DatabaseManager
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+        
+        db_manager = DatabaseManager()
+        
+        # Get event and version details
+        event = db_manager.get_event(event_id)
+        event_version = db_manager.get_event_version(event_version_id)
+        
+        if not event or not event_version:
+            await query.answer("❌ Event not found", show_alert=True)
+            return
+        
+        # Show confirmation dialog
+        event_data = event_version.snapshot_data['event']
+        stages = event_version.snapshot_data['stages']
+        
+        # Get group participants using PlayerService
+        try:
+            from services.player_service import PlayerService
+            
+            estimated_participants, admin_names, total_members = await PlayerService.get_group_participants(
+                context.bot, chat_id
+            )
+            
+            participants_text = PlayerService.format_participants_display(
+                estimated_participants, admin_names, total_members
+            )
+            
+        except Exception as e:
+            logger.error(f"Error loading participants: {e}")
+            participants_text = "\n👥 Participants: Group members (excluding admins)\n"
+        
+        message = f"""
+🎯 Start Event Confirmation
+
+🏛️ Event: "{event_data['title']}"
+📊 Version: v{event_version.version}
+🎯 Stages: {len(stages)} challenges
+🏆 Mode: {event_data['mode'].title()}
+📍 Location: Vilnius, Lithuania{participants_text}
+This will create a new quest session in this group chat.
+
+✅ Start Event Title v{event_version.version} in this chat?
+"""
+        
+        keyboard = [
+            [
+                InlineKeyboardButton("✅ Start", callback_data=f"confirm_start_{event_id}_{event_version_id}"),
+                InlineKeyboardButton("↩️ Back", callback_data="events_page_0")
+            ],
+            [InlineKeyboardButton("✖️ Cancel", callback_data="cancel_event_selection")]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        
+        await query.edit_message_text(message, reply_markup=reply_markup)
+        
+    except Exception as e:
+        await query.answer(f"❌ Error: {str(e)}", show_alert=True)
+
+async def handle_confirm_start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle confirmation to start the selected event."""
+    query = update.callback_query
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    logger.info(f"🎯 Confirm start callback: {data} from user {user_id} in chat {chat_id}")
+    
+    # First check if bot is admin in this group (required to check user status)
+    try:
+        bot_member = await context.bot.get_chat_member(chat_id, context.bot.id)
+        logger.info(f"🤖 Bot status in chat {chat_id}: {bot_member.status}")
+        
+        if bot_member.status not in ['administrator', 'creator']:
+            logger.warning(f"❌ Bot is not admin in chat {chat_id} (status: {bot_member.status})")
+            await query.answer("❌ I need to be an admin in this group to start games. Please make me an admin first.", show_alert=True)
+            return
+    except Exception as e:
+        logger.error(f"Bot admin check failed in chat {chat_id}: {e}")
+        await query.answer("❌ I need admin permissions to start games. Please make me an admin in this group.", show_alert=True)
+        return
+    
+    # Check if user is admin in this group
+    try:
+        chat_member = await context.bot.get_chat_member(chat_id, user_id)
+        logger.info(f"🔍 User {user_id} status in chat {chat_id}: {chat_member.status}")
+        
+        if chat_member.status not in ['administrator', 'creator']:
+            logger.warning(f"❌ User {user_id} is not admin (status: {chat_member.status})")
+            await query.answer("❌ Only group administrators can start games", show_alert=True)
+            return
+        
+        logger.info(f"✅ User {user_id} confirmed as admin (status: {chat_member.status})")
+    except Exception as e:
+        logger.error(f"Admin permission check failed for user {user_id} in chat {chat_id}: {e}")
+        await query.answer("❌ I need admin permissions to verify your status. Please make me an admin in this group.", show_alert=True)
+        return
+    
+    # Extract event and version IDs
+    try:
+        parts = data.split('_')
+        event_id = int(parts[2])
+        event_version_id = int(parts[3])
+        logger.info(f"🎯 Parsed IDs: event_id={event_id}, event_version_id={event_version_id}")
+    except (ValueError, IndexError) as e:
+        logger.error(f"Error parsing callback data: {data}, error: {e}")
+        await query.answer("❌ Invalid event data", show_alert=True)
+        return
+    
+    try:
+        from database.db_manager import DatabaseManager
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+        
+        db_manager = DatabaseManager()
+        
+        # Get event and version details
+        event = db_manager.get_event(event_id)
+        event_version = db_manager.get_event_version(event_version_id)
+        
+        if not event or not event_version:
+            await query.answer("❌ Event not found", show_alert=True)
+            return
+        
+        # Create session
+        session = db_manager.create_session_from_event(event_id, chat_id, user_id)
+        
+        # Auto-register all group members
+        try:
+            from handlers.command_handlers import auto_register_group_members
+            member_count = await auto_register_group_members(context.bot, chat_id, session.id)
+        except Exception as e:
+            logger.warning(f"Could not register all group members: {e}")
+            member_count = 0
+        
+        # Get event details
+        event_data = event_version.snapshot_data['event']
+        stages = event_version.snapshot_data['stages']
+        
+        # Update message to show session started
+        message = f"""🎉 Quest Started!
+
+🏛️ {event_data['title']} v{event_version.version}
+📊 Session #{session.id}
+🎯 {len(stages)} challenges
+👥 {member_count} players ready
+
+🚀 Quest is running!"""
+        
+        keyboard = [
+            [InlineKeyboardButton("📊 Session Status", callback_data=f'session_status_{session.id}')],
+            [InlineKeyboardButton("⏸️ Pause Session", callback_data=f'session_pause_{session.id}')],
+            [InlineKeyboardButton("🏁 End Session", callback_data=f'session_end_{session.id}')]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        
+        await query.edit_message_text(message, reply_markup=reply_markup)
+        
+        # Start the session and send first stage
+        if stages:
+            # Start the session
+            db_manager.start_session(session.id, chat_id)
+            
+            # Send first stage to all registered members
+            from handlers.command_handlers import send_stage_to_all_members
+            await send_stage_to_all_members(context.bot, session, stages[0])
+            
+            # Send confirmation message
+            await context.bot.send_message(
+                chat_id=chat_id,
+                text=f"📩 First challenge sent to all {member_count} players!\n\nPlayers can now start solving the quest."
+            )
+        
+        # Log the session creation
+        logger.info(f"Started session #{session.id} for event #{event_id} in group {chat_id} by user {user_id}, registered {member_count} members")
+        
+    except Exception as e:
+        logger.error(f"Error starting session: {e}")
+        # Try to answer with a simple error message
+        try:
+            await query.answer("❌ Error starting session", show_alert=True)
+        except Exception as answer_error:
+            logger.error(f"Failed to answer callback query: {answer_error}")
+            # If we can't answer the query, try to edit the message
+            try:
+                await query.edit_message_text("❌ Error starting session. Please try again.")
+            except Exception as edit_error:
+                logger.error(f"Failed to edit message: {edit_error}")
+
+async def handle_cancel_event_selection_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle cancellation of event selection."""
+    query = update.callback_query
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Check if user is admin in this group
+    try:
+        chat_member = await context.bot.get_chat_member(chat_id, user_id)
+        if chat_member.status not in ['administrator', 'creator']:
+            await query.answer("❌ Only group administrators can start quest sessions.", show_alert=True)
+            return
+    except Exception as e:
+        logger.error(f"Admin permission check failed for user {user_id} in chat {chat_id}: {e}")
+        await query.answer("❌ I need admin permissions to verify your status.", show_alert=True)
+        return
+    
+    await query.answer("Event selection cancelled")
+    await query.edit_message_text("❌ Event selection cancelled.")
+
+async def handle_copy_event_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle copying an event."""
+    query = update.callback_query
+    user_id = update.effective_user.id
+    
+    # Extract event_id from callback data
+    event_id = int(data.split('_')[-1])
+    
+    try:
+        from database.db_manager import DatabaseManager
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+        
+        db_manager = DatabaseManager()
+        
+        # Get original event
+        original_event = db_manager.get_event(event_id)
+        if not original_event:
+            await query.answer("❌ Event not found", show_alert=True)
+            return
+        
+        # For published events, anyone can copy
+        # For draft events, only creator can copy
+        if original_event.status == 'draft' and original_event.creator_id != user_id:
+            await query.answer("❌ You don't have permission to copy this event", show_alert=True)
+            return
+        
+        # Copy the event
+        new_event = db_manager.copy_event(event_id, creator_id=user_id)
+        
+        success_message = f"""
+✅ Event Copied Successfully!
+
+📋 New Event Details:
+• ID: #{new_event.id}
+• Title: {new_event.title}
+• Status: Draft (ready for editing)
+• Stages: {len(db_manager.get_stages(new_event.id))} copied
+
+🎯 Next Steps:
+• Edit the copied event as needed
+• Add or modify stages
+• Publish when ready
+
+The copied event is now in your events list.
+"""
+        
+        keyboard = [
+            [InlineKeyboardButton("✏️ Edit New Event", callback_data=f'event_edit_{new_event.id}')],
+            [InlineKeyboardButton("📋 My Events", callback_data='list_events')],
+            [InlineKeyboardButton("🔙 Back to Original", callback_data=f'event_edit_{event_id}')]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        
+        await query.edit_message_text(success_message, reply_markup=reply_markup)
+        
+    except Exception as e:
+        await query.answer(f"❌ Error copying event: {str(e)}", show_alert=True)
+        logger.error(f"Error copying event {event_id}: {e}")
+
+async def handle_delete_event_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle deleting an event."""
+    query = update.callback_query
+    user_id = update.effective_user.id
+    
+    # Extract event_id from callback data
+    event_id = int(data.split('_')[-1])
+    
+    try:
+        from database.db_manager import DatabaseManager
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+        
+        db_manager = DatabaseManager()
+        
+        # Get event
+        event = db_manager.get_event(event_id)
+        if not event:
+            await query.answer("❌ Event not found", show_alert=True)
+            return
+        
+        # Check permissions
+        if event.creator_id != user_id:
+            await query.answer("❌ You don't have permission to delete this event", show_alert=True)
+            return
+        
+        # Check for active sessions
+        if db_manager.has_active_sessions(event_id):
+            await query.answer("❌ Cannot delete event with active sessions", show_alert=True)
+            return
+        
+        # Show confirmation dialog
+        confirmation_message = f"""
+⚠️ Delete Event Confirmation
+
+Are you sure you want to delete this event?
+
+📋 Event Details:
+• ID: #{event.id}
+• Title: {event.title}
+• Status: {event.status.title()}
+• Stages: {len(db_manager.get_stages(event_id))}
+
+⚠️ This action cannot be undone!
+All event data and stages will be permanently deleted.
+"""
+        
+        keyboard = [
+            [
+                InlineKeyboardButton("✅ Yes, Delete", callback_data=f'confirm_delete_{event_id}'),
+                InlineKeyboardButton("❌ Cancel", callback_data=f'event_edit_{event_id}')
+            ]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        
+        await query.edit_message_text(confirmation_message, reply_markup=reply_markup)
+        
+    except Exception as e:
+        await query.answer(f"❌ Error: {str(e)}", show_alert=True)
+        logger.error(f"Error preparing to delete event {event_id}: {e}")
 
 async def handle_session_quick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle session quick start callback."""

@@ -73,6 +73,18 @@ class VilniusQuestsBot:
         self.application.add_handler(CommandHandler("session_status", session_status_command))
         self.application.add_handler(CommandHandler("join", join_team_command))
         
+        # Event start command (new group-based flow)
+        from handlers.command_handlers import event_start_command
+        self.application.add_handler(CommandHandler("event", event_start_command))
+        
+        # Player management commands
+        from handlers.command_handlers import players_command
+        self.application.add_handler(CommandHandler("players", players_command))
+        
+        # Session management commands
+        from handlers.command_handlers import session_end_command
+        self.application.add_handler(CommandHandler("session_end", session_end_command))
+        
         # Phase 4: Admin commands
         self.application.add_handler(CommandHandler("admin", admin_command))
         self.application.add_handler(CommandHandler("admin_sessions", admin_sessions_command))

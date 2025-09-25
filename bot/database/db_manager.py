@@ -8,7 +8,7 @@ from datetime import datetime
 from sqlalchemy import create_engine, func
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-from .models import Base, Event, Stage, Session as QuestSession, Team, Attempt, Score, EventVersion, HintUsage
+from .models import Base, Event, Stage, Session as QuestSession, Team, Attempt, Score, EventVersion, HintUsage, AuditLog
 
 logger = logging.getLogger(__name__)
 
@@ -394,6 +394,13 @@ class DatabaseManager:
                 Team.tg_chat_id == tg_chat_id
             ).first()
     
+    def get_sessions_by_chat(self, tg_chat_id: int) -> list:
+        """Get all sessions for a specific chat."""
+        with self.get_session() as session:
+            return session.query(QuestSession).filter(
+                QuestSession.tg_chat_id == tg_chat_id
+            ).all()
+    
     # Attempt operations
     def create_attempt(self, session_id: int, team_id: int, stage_id: int, 
                       user_id: int, answer_text: str = None, media_file_id: str = None) -> Attempt:
@@ -536,6 +543,98 @@ class DatabaseManager:
                 EventVersion.event_id == event_id,
                 EventVersion.status == 'published'
             ).order_by(EventVersion.version.desc()).first()
+    
+    def get_published_events(self, limit: int = 50, offset: int = 0) -> list:
+        """Get all published events with pagination."""
+        with self.get_session() as session:
+            return session.query(Event).filter(
+                Event.status == 'published'
+            ).order_by(Event.updated_at.desc()).offset(offset).limit(limit).all()
+    
+    def get_published_event_versions(self, limit: int = 50, offset: int = 0) -> list:
+        """Get all published event versions with pagination."""
+        with self.get_session() as session:
+            return session.query(EventVersion).filter(
+                EventVersion.status == 'published'
+            ).order_by(EventVersion.published_at.desc()).offset(offset).limit(limit).all()
+    
+    def has_active_sessions(self, event_id: int) -> bool:
+        """Check if an event has any active sessions."""
+        with self.get_session() as session:
+            # Get all event versions for this event
+            event_versions = session.query(EventVersion).filter(EventVersion.event_id == event_id).all()
+            if not event_versions:
+                return False
+            
+            # Check if any sessions exist for these versions
+            for event_version in event_versions:
+                active_sessions = session.query(QuestSession).filter(
+                    QuestSession.event_version_id == event_version.id,
+                    QuestSession.status.in_(['ready', 'running', 'paused'])
+                ).count()
+                if active_sessions > 0:
+                    return True
+            
+            return False
+    
+    def copy_event(self, event_id: int, new_title: str = None, creator_id: int = None) -> Event:
+        """Create a copy of an event with all its stages."""
+        with self.get_session() as session:
+            from datetime import datetime
+            
+            # Get original event
+            original_event = session.query(Event).filter(Event.id == event_id).first()
+            if not original_event:
+                raise ValueError(f"Event {event_id} not found")
+            
+            # Create new event
+            new_event = Event(
+                title=new_title or f"{original_event.title} (Copy)",
+                description=original_event.description,
+                creator_id=creator_id or original_event.creator_id,
+                mode=original_event.mode,
+                status='draft',  # Always start as draft
+                settings=original_event.settings.copy() if original_event.settings else None,
+                created_at=datetime.utcnow(),
+                updated_at=datetime.utcnow()
+            )
+            
+            session.add(new_event)
+            session.flush()  # Get the new event ID
+            
+            # Copy all stages
+            original_stages = session.query(Stage).filter(
+                Stage.event_id == event_id
+            ).order_by(Stage.order_index).all()
+            
+            for original_stage in original_stages:
+                new_stage = Stage(
+                    event_id=new_event.id,
+                    order_index=original_stage.order_index,
+                    title=original_stage.title,
+                    narrative=original_stage.narrative,
+                    task_type=original_stage.task_type,
+                    correct_answers=original_stage.correct_answers.copy() if original_stage.correct_answers else None,
+                    validation_rules=original_stage.validation_rules.copy() if original_stage.validation_rules else None,
+                    materials=original_stage.materials.copy() if original_stage.materials else None,
+                    base_points=original_stage.base_points,
+                    scoring_rules=original_stage.scoring_rules.copy() if original_stage.scoring_rules else None,
+                    hints=original_stage.hints.copy() if original_stage.hints else None,
+                    hint_schedule=original_stage.hint_schedule.copy() if original_stage.hint_schedule else None,
+                    success_next_stage=original_stage.success_next_stage,
+                    fail_action=original_stage.fail_action,
+                    timeout_action=original_stage.timeout_action,
+                    time_limit=original_stage.time_limit,
+                    created_at=datetime.utcnow(),
+                    updated_at=datetime.utcnow()
+                )
+                session.add(new_stage)
+            
+            session.commit()
+            session.refresh(new_event)
+            
+            logger.info(f"Copied event {event_id} to new event {new_event.id}")
+            return new_event
     
     # Enhanced stage operations
     def update_stage_details(self, stage_id: int, task_type: str = None, 
