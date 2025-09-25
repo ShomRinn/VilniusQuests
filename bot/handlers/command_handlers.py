@@ -15,10 +15,10 @@ async def check_admin_access(update: Update) -> bool:
     
     logger.info(f"🔍 Admin check: user_id={user.id}, chat_type={chat.type}, first_name={user.first_name}")
     
-    # Allow all interactions in group chats
+    # Admin commands only work in private chats
     if chat.type != 'private':
-        logger.info(f"✅ Group chat access granted for user {user.id}")
-        return True
+        logger.info(f"❌ Admin commands only work in private chats")
+        return False
     
     # In private chats, only allow admins
     try:
@@ -42,19 +42,30 @@ async def check_admin_access(update: Update) -> bool:
         logger.error(f"❌ Error checking admin access: {e}")
         return False
 
+async def check_group_admin_access(update: Update) -> bool:
+    """Check if user is a group administrator."""
+    user = update.effective_user
+    chat = update.effective_chat
+    
+    if chat.type not in ['group', 'supergroup']:
+        return False
+    
+    try:
+        # Check if user is group admin
+        chat_member = await update.get_bot().get_chat_member(chat.id, user.id)
+        return chat_member.status in ['administrator', 'creator']
+    except Exception as e:
+        logger.error(f"Error checking group admin access: {e}")
+        return False
+
 async def send_access_denied(update: Update, context: ContextTypes.DEFAULT_TYPE = None) -> None:
     """Send access denied message to non-admin users."""
     user = update.effective_user
     chat = update.effective_chat
     
     # Get locale from appropriate context
-    from bot.i18n import t
-    if context and chat.type == 'private':
-        locale = context.user_data.get("lang", "en")
-    elif context and chat.type in ['group', 'supergroup']:
-        locale = context.chat_data.get("lang", "en")
-    else:
-        locale = "en"
+    from bot.i18n import t, get_lang
+    locale = get_lang(context)
     
     message = t('access_denied_full', locale, name=user.first_name)
     
@@ -67,11 +78,8 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     args = context.args
     
     # Get locale from appropriate context
-    from bot.i18n import t
-    if chat.type == 'private':
-        locale = context.user_data.get("lang", "en")
-    else:
-        locale = context.chat_data.get("lang", "en")
+    from bot.i18n import t, get_lang
+    locale = get_lang(context)
     
     # Handle group chats - automatic session creation from quest ID
     if chat.type in ['group', 'supergroup']:
@@ -343,8 +351,8 @@ The first challenge will appear below.
     
     # Auto-start the session and send first stage to all members
     if member_count > 0:
-        # Start the session
-        db_manager.start_session(session.id)
+        # Start the session (this will be started in the group when /session_start is called)
+        # db_manager.start_session(session.id, chat.id)  # Will be called in group
         
         # Send first stage to all registered members
         if stages:
@@ -358,35 +366,48 @@ The first challenge will appear below.
     logger.info(f"Auto-created session #{session.id} for quest #{quest_id} in group {chat.id} by user {user.id}, registered {member_count} members")
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle the /help command."""
+    """Handle the /help command - role-aware."""
     user_id = update.effective_user.id
     chat = update.effective_chat
     
     # Get locale from appropriate context
-    from bot.i18n import t
+    from bot.i18n import t, get_lang
+    locale = get_lang(context)
+    
+    # Ensure user exists
+    from database.db_manager import DatabaseManager
+    db_manager = DatabaseManager()
+    db_manager.ensure_user(user_id, update.effective_user.username, update.effective_user.first_name)
+    
     if chat.type == 'private':
-        locale = context.user_data.get("lang", "en")
+        # Private chat - check if admin
+        is_admin = await check_admin_access(update)
+        if is_admin:
+            # Admin help
+            help_text = t('help_text', locale)
+            keyboard = [
+                [InlineKeyboardButton(t('create_event_button', locale), callback_data='create_event')],
+                [InlineKeyboardButton(t('my_events_button', locale), callback_data='list_events')],
+                [InlineKeyboardButton(t('language_settings_button', locale), callback_data='set_lang_menu')],
+                [InlineKeyboardButton(t('back_to_start_button', locale), callback_data='back_to_start')]
+            ]
+            reply_markup = InlineKeyboardMarkup(keyboard)
+        else:
+            # Non-admin in private - show player help
+            help_text = t('player_help_private', locale)
+            keyboard = [
+                [InlineKeyboardButton(t('language_settings_button', locale), callback_data='set_lang_menu')]
+            ]
+            reply_markup = InlineKeyboardMarkup(keyboard)
     else:
-        locale = context.chat_data.get("lang", "en")
-    
-    # Check if this is a private chat and user is not admin
-    if chat.type == 'private':
-        # Check admin access
-        if not await check_admin_access(update):
-            await send_access_denied(update, context)
-            return
-    
-    # Get localized help text
-    help_text = t('help_text', locale)
-    
-    # Add interactive buttons for easier navigation
-    keyboard = [
-        [InlineKeyboardButton(t('create_event_button', locale), callback_data='create_event')],
-        [InlineKeyboardButton(t('my_events_button', locale), callback_data='list_events')],
-        [InlineKeyboardButton(t('language_settings_button', locale), callback_data='set_lang_menu')],
-        [InlineKeyboardButton(t('back_to_start_button', locale), callback_data='back_to_start')]
-    ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
+        # Group chat - show player help
+        help_text = t('player_help_group', locale)
+        keyboard = [
+            [InlineKeyboardButton(t('join_team_button', locale), callback_data='join_team')],
+            [InlineKeyboardButton(t('session_status_button', locale), callback_data='session_status')],
+            [InlineKeyboardButton(t('language_settings_button', locale), callback_data='set_lang_menu')]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
     
     await update.message.reply_text(help_text, reply_markup=reply_markup)
 
@@ -1327,14 +1348,14 @@ Simply type your answer in this chat. The bot will automatically check it!
                 if file_id:
                     # Try to send using Telegram file_id first (faster)
                     await bot.send_photo(
-                        chat_id=session.chat_id,
+                        chat_id=session.tg_chat_id,
                         photo=file_id,
                         caption=caption or f"📸 Stage {stage_data['order_index']}: {stage_data['title']}\n\n{stage_data['narrative'][:100]}{'...' if len(stage_data['narrative']) > 100 else ''}"
                     )
                     
                     # Send the full stage message separately
                     await bot.send_message(
-                        chat_id=session.chat_id,
+                        chat_id=session.tg_chat_id,
                         text=stage_message,
                         reply_markup=reply_markup
                     )
@@ -1342,7 +1363,7 @@ Simply type your answer in this chat. The bot will automatically check it!
                     # Fallback: send message without image
                     logger.warning(f"No file_id found for stage image in stage {stage_data['order_index']}")
                     await bot.send_message(
-                        chat_id=session.chat_id,
+                        chat_id=session.tg_chat_id,
                         text=stage_message,
                         reply_markup=reply_markup
                     )
@@ -1351,14 +1372,14 @@ Simply type your answer in this chat. The bot will automatically check it!
                 logger.error(f"Error sending stage image: {e}")
                 # Fallback: send message without image
                 await bot.send_message(
-                    chat_id=session.chat_id,
+                    chat_id=session.tg_chat_id,
                     text=stage_message,
                     reply_markup=reply_markup
                 )
         else:
             # No image, send message normally
             await bot.send_message(
-                chat_id=session.chat_id,
+                chat_id=session.tg_chat_id,
                 text=stage_message,
                 reply_markup=reply_markup
             )
@@ -1375,7 +1396,7 @@ Simply type your answer in this chat. The bot will automatically check it!
                 try:
                     remaining = time_limit * 0.25
                     await bot.send_message(
-                        chat_id=session.chat_id,
+                        chat_id=session.tg_chat_id,
                         text=f"""
 ⏰ Time Warning for {team.name}
 
@@ -1504,11 +1525,28 @@ async def session_start_command(update: Update, context: ContextTypes.DEFAULT_TY
     chat = update.effective_chat
     
     # Get locale from appropriate context
-    from bot.i18n import t
+    from bot.i18n import t, get_lang
+    locale = get_lang(context)
+    
+    # Ensure user exists
+    from database.db_manager import DatabaseManager
+    db_manager = DatabaseManager()
+    db_manager.ensure_user(user_id, update.effective_user.username, update.effective_user.first_name)
+    
+    # Check permissions based on chat type
     if chat.type == 'private':
-        locale = context.user_data.get("lang", "en")
+        # Private chat - admin only
+        if not await check_admin_access(update):
+            await send_access_denied(update, context)
+            return
+    elif chat.type in ['group', 'supergroup']:
+        # Group chat - group admin only
+        if not await check_group_admin_access(update):
+            await update.message.reply_text(t('permission_denied', locale))
+            return
     else:
-        locale = context.chat_data.get("lang", "en")
+        await update.message.reply_text(t('error_generic', locale, error="This command only works in private or group chats"))
+        return
     
     if not args:
         await update.message.reply_text(t('session_start_usage', locale))
@@ -1614,18 +1652,70 @@ async def session_start_command(update: Update, context: ContextTypes.DEFAULT_TY
         logger.error(f"Error in session_start_command: {e}")
         await update.message.reply_text(t('session_start_error', locale, error=str(e)))
 
+async def session_end_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle the /session_end command."""
+    user_id = update.effective_user.id
+    chat = update.effective_chat
+    
+    # Get locale from appropriate context
+    from bot.i18n import t, get_lang
+    locale = get_lang(context)
+    
+    # Ensure user exists
+    from database.db_manager import DatabaseManager
+    db_manager = DatabaseManager()
+    db_manager.ensure_user(user_id, update.effective_user.username, update.effective_user.first_name)
+    
+    # Check permissions based on chat type
+    if chat.type == 'private':
+        # Private chat - admin only
+        if not await check_admin_access(update):
+            await send_access_denied(update, context)
+            return
+    elif chat.type in ['group', 'supergroup']:
+        # Group chat - group admin only
+        if not await check_group_admin_access(update):
+            await update.message.reply_text(t('permission_denied', locale))
+            return
+    else:
+        await update.message.reply_text(t('error_generic', locale, error="This command only works in private or group chats"))
+        return
+    
+    try:
+        # Get active session for this chat
+        session = db_manager.get_active_session_for_chat(chat.id)
+        if not session:
+            await update.message.reply_text(t('no_active_session_end', locale))
+            return
+        
+        # End the session
+        from datetime import datetime
+        session.status = 'ended'
+        session.ended_at = datetime.utcnow()
+        
+        with db_manager.get_session() as db_session:
+            db_session.merge(session)
+            db_session.commit()
+        
+        await update.message.reply_text(t('session_ended', locale,
+            session_id=session.id,
+            event_title=session.name or "Unknown Event"
+        ))
+        
+        logger.info(f"Session {session.id} ended by user {user_id} in chat {chat.id}")
+        
+    except Exception as e:
+        logger.error(f"Error in session_end_command: {e}")
+        await update.message.reply_text(t('session_end_error', locale, error=str(e)))
+
 async def _send_session_start_success(update: Update, context: ContextTypes.DEFAULT_TYPE, 
                                     started_session, event_data: dict, is_new_session: bool) -> None:
     """Send session start success message with join CTA."""
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-    from bot.i18n import t
+    from bot.i18n import t, get_lang
     
     # Get locale from appropriate context
-    chat = update.effective_chat
-    if chat.type == 'private':
-        locale = context.user_data.get("lang", "en")
-    else:
-        locale = context.chat_data.get("lang", "en")
+    locale = get_lang(context)
     
     # Create join CTA with inline keyboard
     keyboard = [
@@ -1647,6 +1737,25 @@ async def _send_session_start_success(update: Update, context: ContextTypes.DEFA
             player_instructions=t('session_start_player_instructions', locale))
     
     await update.message.reply_text(message, reply_markup=reply_markup)
+    
+    # Post first stage to group if this is a group chat
+    if update.effective_chat.type in ['group', 'supergroup']:
+        try:
+            from database.db_manager import DatabaseManager
+            db_manager = DatabaseManager()
+            
+            # Get event version and stages
+            event_version = db_manager.get_event_version(started_session.event_version_id)
+            stages = event_version.snapshot_data.get('stages', [])
+            
+            if stages:
+                # Post first stage to group
+                await send_stage_to_all_members(context.bot, started_session, stages[0])
+                logger.info(f"Posted first stage to group {started_session.tg_chat_id}")
+            else:
+                logger.warning(f"No stages found for session {started_session.id}")
+        except Exception as e:
+            logger.error(f"Error posting first stage: {e}")
 
 async def session_status_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle the /session_status command."""
@@ -1654,11 +1763,8 @@ async def session_status_command(update: Update, context: ContextTypes.DEFAULT_T
     chat = update.effective_chat
     
     # Get locale from appropriate context
-    from bot.i18n import t
-    if chat.type == 'private':
-        locale = context.user_data.get("lang", "en")
-    else:
-        locale = context.chat_data.get("lang", "en")
+    from bot.i18n import t, get_lang
+    locale = get_lang(context)
     
     try:
         from database.db_manager import DatabaseManager
@@ -1785,11 +1891,8 @@ async def join_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     chat = update.effective_chat
     
     # Get locale from appropriate context
-    from bot.i18n import t
-    if chat.type == 'private':
-        locale = context.user_data.get("lang", "en")
-    else:
-        locale = context.chat_data.get("lang", "en")
+    from bot.i18n import t, get_lang
+    locale = get_lang(context)
     
     # Only works in group chats
     if chat.type == 'private':
@@ -1800,51 +1903,41 @@ async def join_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         from database.db_manager import DatabaseManager
         db_manager = DatabaseManager()
         
-        # Get active session for this chat
-        session = db_manager.get_active_session_for_chat(chat.id)
+        # Ensure user exists
+        db_manager.ensure_user(user.id, user.username, user.first_name)
         
-        if not session:
+        # Get running session for this chat
+        session_info = db_manager.get_running_session_by_chat(chat.id)
+        
+        if not session_info:
             await update.message.reply_text(t('no_active_session_join', locale))
             return
         
-        # Check if session is running
-        if session.status != 'running':
-            await update.message.reply_text(t('session_not_running_join', locale, status=session.status.title()))
-            return
-        
         # Check if player already joined
-        existing_player = db_manager.get_player_by_session_and_user(session.id, user.id)
+        existing_player_id = db_manager.get_player_by_session_and_user(session_info['id'], user.id)
         
-        if existing_player:
+        if existing_player_id:
             await update.message.reply_text(t('already_joined', locale))
             return
         
         # Join the session
-        player = db_manager.join_session(
-            session_id=session.id,
+        player_id = db_manager.join_session(
+            session_id=session_info['id'],
             user_id=user.id,
             username=user.username,
             first_name=user.first_name
         )
         
         # Get session details for confirmation
-        event_version = db_manager.get_event_version(session.event_version_id)
+        event_version = db_manager.get_event_version(session_info['event_version_id'])
         event_data = event_version.snapshot_data['event']
-        
-        # Get team info
-        team = db_manager.get_team_by_id(player.team_id) if player.team_id else None
-        team_name = team.name if team else "Default Team"
-        
-        # Get player count
-        players = db_manager.get_session_players(session.id)
-        player_count = len(players)
         
         await update.message.reply_text(t('join_success', locale,
             player_name=user.first_name,
             event_title=event_data['title'],
-            team_name=team_name,
-            session_id=session.id,
-            player_count=player_count
+            team_name="Default Team",
+            session_id=session_info['id'],
+            player_count=1  # Simplified for now
         ))
         
     except ValueError as e:
@@ -1858,11 +1951,8 @@ async def set_lang_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     chat = update.effective_chat
     
     # Get current locale for this command
-    from bot.i18n import t
-    if chat.type == 'private':
-        current_locale = context.user_data.get("lang", "en")
-    else:
-        current_locale = context.chat_data.get("lang", "en")
+    from bot.i18n import t, get_lang
+    current_locale = get_lang(context)
     
     if not args:
         await update.message.reply_text(t('set_lang_usage', current_locale))

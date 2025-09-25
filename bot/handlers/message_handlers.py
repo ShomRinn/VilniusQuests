@@ -58,12 +58,18 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
     
     # Check if this is a quest answer in a group
     if update.effective_chat.type != 'private':
+        # Check if this is a team join command
+        if text.lower().startswith('join team'):
+            await handle_team_join(update, context, text)
+            return
         await handle_quest_answer(update, context, text)
         return
     
     # Default response for unhandled messages
+    from bot.i18n import t, get_lang
+    locale = get_lang(context)
     await update.message.reply_text(
-        "💭 I didn't understand that. Use /help to see available commands or /start to begin!"
+        t('error_generic', locale, error="I didn't understand that. Use /help to see available commands or /start to begin!")
     )
 
 async def handle_event_creation_step(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str) -> None:
@@ -74,11 +80,9 @@ async def handle_event_creation_step(update: Update, context: ContextTypes.DEFAU
     if step == 'title':
         # Validate title length
         if len(text.strip()) < 3:
-            await update.message.reply_text("""
-❌ Title Too Short
-
-Please enter a title with at least 3 characters.
-""")
+            from bot.i18n import t, get_lang
+            locale = get_lang(context)
+            await update.message.reply_text(t('error_generic', locale, error="Title Too Short. Please enter a title with at least 3 characters."))
             return
         
         # Store title and move to description
@@ -831,22 +835,25 @@ Contact: System administrators for appeals
         from database.db_manager import DatabaseManager
         db_manager = DatabaseManager()
         
-        session = db_manager.get_session_by_chat(chat.id)
-        if not session:
+        # Ensure user exists
+        db_manager.ensure_user(user.id, user.username, user.first_name)
+        
+        # Get running session for this chat
+        session_info = db_manager.get_running_session_by_chat(chat.id)
+        if not session_info:
             return  # No active session in this chat
         
-        # Get the group team (all members participate)
-        team = db_manager.get_team_by_chat(session.id, chat.id)
-        if not team:
+        # Check if user is already a player, if not add them
+        existing_player_id = db_manager.get_player_by_session_and_user(session_info['id'], user.id)
+        if not existing_player_id:
+            # Auto-register user as player
+            db_manager.add_player_to_session(session_info['id'], user.id)
             await update.message.reply_text(f"""
-❌ No Active Quest
+🎯 Welcome to the quest, {user.first_name}!
 
-{user.first_name}, there's no active quest in this group.
-
-To start a quest:
-• Ask admin to use `/start #quest_id`
+You're now participating in this group quest.
+Answer challenges directly in this chat!
 """)
-            return
         
         # Check if user is an admin (admins don't participate)
         try:
@@ -868,21 +875,11 @@ Players: Regular group members only
         except Exception:
             pass  # Continue if status check fails
         
-        # Auto-register user if not already registered
-        if not team.members or user.id not in team.members:
-            db_manager.add_team_member(session.id, chat.id, user.id)
-            await update.message.reply_text(f"""
-🎯 Welcome to the quest, {user.first_name}!
-
-You're now participating in this group quest.
-Answer challenges directly in this chat!
-""")
-        
         # Get current stage for the session
-        event_version = db_manager.get_event_version(session.event_version_id)
+        event_version = db_manager.get_event_version(session_info['event_version_id'])
         stages = event_version.snapshot_data['stages']
         
-        if session.current_stage_index >= len(stages):
+        if session_info['current_stage_index'] >= len(stages):
             await update.message.reply_text(f"""
 🎉 Quest Complete!
 
@@ -892,7 +889,7 @@ Check `/leaderboard` to see final results!
             return
         
         # Get current stage (0-indexed in session)
-        current_stage = stages[session.current_stage_index]
+        current_stage = stages[session_info['current_stage_index']]
         
         # Validate answer
         correct_answers = current_stage.get('correct_answers', [])
@@ -901,36 +898,43 @@ Check `/leaderboard` to see final results!
             for answer in correct_answers
         )
         
-        # Get timer status for advanced scoring
-        timer_status = db_manager.get_stage_timer_status(team.id, team.current_stage_index)
-        
-        # Check if time limit expired
-        if timer_status.get('expired', False):
+        if is_correct:
+            # Correct answer - advance to next stage
             await update.message.reply_text(f"""
-⏰ Time's Up!
+✅ Correct Answer!
 
-{team.name}, time has expired for this stage.
+{user.first_name}, that's the right answer!
 
-💡 Stage: {current_stage['title']}
-⏱️ Time Limit: {timer_status.get('time_limit_minutes', 0)} minutes
-
-Moving to next stage...
+🎯 Stage: {current_stage['title']}
+🚀 Moving to next stage...
 """)
             
-            # Auto-advance to next stage
-            db_manager.advance_team_stage(team.id)
+            # Advance session to next stage
+            with db_manager.get_session() as db_session:
+                from database.models import QuestSession
+                session_obj = db_session.query(QuestSession).filter(QuestSession.id == session_info['id']).first()
+                if session_obj:
+                    session_obj.current_stage_index += 1
+                    db_session.commit()
             
             # Send next stage if available
-            team = db_manager.get_team(team.id)
-            event_version = db_manager.get_event_version(session.event_version_id)
+            event_version = db_manager.get_event_version(session_info['event_version_id'])
             stages = event_version.snapshot_data['stages']
             
-            if team.current_stage_index <= len(stages):
-                next_stage = stages[team.current_stage_index - 1]
-                from handlers.command_handlers import send_stage_to_team
-                await send_stage_to_team(context.bot, session, team, next_stage)
-            
-            return
+            if session_info['current_stage_index'] + 1 < len(stages):
+                next_stage = stages[session_info['current_stage_index'] + 1]
+                from handlers.command_handlers import send_stage_to_all_members
+                await send_stage_to_all_members(context.bot, session_info, next_stage)
+        else:
+            # Wrong answer
+            await update.message.reply_text(f"""
+❌ Try Again
+
+{user.first_name}, that's not quite right.
+
+💡 Stage: {current_stage['title']}
+🤔 Keep thinking and try again!
+""")
         
         # Calculate advanced scoring
         base_points = current_stage.get('base_points', 0)

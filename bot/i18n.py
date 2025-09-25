@@ -387,6 +387,35 @@ Status: Running ✅
 🚀 Let the quest begin!
 """,
         'session_start_error': "❌ Error starting session: {error}",
+        
+        # Session end messages
+        'no_active_session_end': """
+❌ No Active Session
+
+There's no active session in this chat to end.
+
+To start a new session:
+• Use `/session_start event:<id>` in a group
+• Or `/session_start session:<id>` for existing sessions
+""",
+        'session_ended': """
+✅ Session Ended
+
+Session #{session_id} has been ended.
+
+Event: {event_title}
+
+You can now start a new session with `/session_start event:<id>`
+""",
+        'session_end_error': """
+❌ Error Ending Session
+
+There was a problem ending the session.
+
+Error: {error}
+
+Please try again or contact support.
+""",
         'join_team_button': "🎮 Join Team",
         'session_status_button': "📊 Session Status",
         
@@ -419,6 +448,41 @@ Use: `/set_lang en` or `/set_lang ru`
 Interface language changed to {language}.
 
 All system messages will now be displayed in the selected language.
+""",
+        
+        # Player help messages
+        'player_help_private': """
+🎮 Player Help
+
+You're in a private chat. To play quests:
+
+1. Join a group where quests are running
+2. Use `/join` to participate in active sessions
+3. Answer questions and compete with other players
+
+Available commands:
+• `/help` - Show this help
+• `/set_lang <en|ru>` - Change language
+
+To create quests, you need admin access.
+""",
+        'player_help_group': """
+🎮 Quest Player Commands
+
+Welcome to the quest! Here's how to play:
+
+📋 Available Commands:
+• `/join` - Join the current quest session
+• `/session_status` - Check quest status
+• `/set_lang <en|ru>` - Change language
+
+🎯 How to Play:
+1. Join a team with `/join`
+2. Answer questions in this chat
+3. Use hints when stuck
+4. Compete for the highest score!
+
+Good luck! 🚀
 """,
     },
     
@@ -800,6 +864,35 @@ All system messages will now be displayed in the selected language.
 🚀 Пусть квест начнется!
 """,
         'session_start_error': "❌ Ошибка запуска сессии: {error}",
+        
+        # Session end messages
+        'no_active_session_end': """
+❌ Нет активной сессии
+
+В этом чате нет активной сессии для завершения.
+
+Чтобы начать новую сессию:
+• Используйте `/session_start event:<id>` в группе
+• Или `/session_start session:<id>` для существующих сессий
+""",
+        'session_ended': """
+✅ Сессия завершена
+
+Сессия #{session_id} была завершена.
+
+Событие: {event_title}
+
+Теперь вы можете начать новую сессию с `/session_start event:<id>`
+""",
+        'session_end_error': """
+❌ Ошибка завершения сессии
+
+Произошла проблема при завершении сессии.
+
+Ошибка: {error}
+
+Попробуйте снова или обратитесь в поддержку.
+""",
         'join_team_button': "🎮 Присоединиться к команде",
         'session_status_button': "📊 Статус сессии",
         
@@ -832,6 +925,41 @@ All system messages will now be displayed in the selected language.
 Язык интерфейса изменен на {language}.
 
 Теперь все системные сообщения будут отображаться на выбранном языке.
+""",
+        
+        # Player help messages
+        'player_help_private': """
+🎮 Помощь игрока
+
+Вы в личном чате. Чтобы играть в квесты:
+
+1. Присоединитесь к группе, где проходят квесты
+2. Используйте `/join` для участия в активных сессиях
+3. Отвечайте на вопросы и соревнуйтесь с другими игроками
+
+Доступные команды:
+• `/help` - Показать эту помощь
+• `/set_lang <en|ru>` - Изменить язык
+
+Для создания квестов нужен доступ администратора.
+""",
+        'player_help_group': """
+🎮 Команды игрока квеста
+
+Добро пожаловать в квест! Вот как играть:
+
+📋 Доступные команды:
+• `/join` - Присоединиться к текущей сессии квеста
+• `/session_status` - Проверить статус квеста
+• `/set_lang <en|ru>` - Изменить язык
+
+🎯 Как играть:
+1. Присоединитесь к команде с `/join`
+2. Отвечайте на вопросы в этом чате
+3. Используйте подсказки, когда застряли
+4. Соревнуйтесь за наивысший счет!
+
+Удачи! 🚀
 """,
     }
 }
@@ -880,3 +1008,7 @@ def t_with_context(key: str, context, **kwargs) -> str:
     """Get translated string using context to determine locale."""
     locale = get_language_from_context(context)
     return t(key, locale, **kwargs)
+
+def get_lang(context) -> str:
+    """Helper function to get language from context with fallback to 'en'."""
+    return get_language_from_context(context)

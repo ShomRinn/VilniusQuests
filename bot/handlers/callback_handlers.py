@@ -11,6 +11,27 @@ from telegram.ext import ContextTypes
 
 logger = logging.getLogger(__name__)
 
+async def check_admin_callback_access(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """Check if user has admin access for admin callbacks."""
+    user = update.effective_user
+    chat = update.effective_chat
+    
+    # Admin callbacks only work in private chats
+    if chat.type != 'private':
+        return False
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Ensure user exists
+        db_manager.ensure_user(user.id, user.username, user.first_name)
+        
+        return db_manager.is_admin(user.id)
+    except Exception as e:
+        logger.error(f"Error checking admin callback access: {e}")
+        return False
+
 async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle callback queries from inline keyboards."""
     query = update.callback_query
@@ -20,8 +41,14 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     logger.info(f"🔘 Button callback received: '{data}' from user {update.effective_user.id}")
     
     if data == 'create_event':
+        if not await check_admin_callback_access(update, context):
+            await query.edit_message_text("❌ Insufficient permissions. Admin access required.")
+            return
         await handle_create_event_callback(update, context)
     elif data == 'list_events':
+        if not await check_admin_callback_access(update, context):
+            await query.edit_message_text("❌ Insufficient permissions. Admin access required.")
+            return
         await handle_list_events_callback(update, context)
     elif data == 'help':
         await handle_help_callback(update, context)
@@ -30,16 +57,34 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     elif data == 'full_progress':
         await handle_full_progress_callback(update, context)
     elif data.startswith('event_'):
+        if not await check_admin_callback_access(update, context):
+            await query.edit_message_text("❌ Insufficient permissions. Admin access required.")
+            return
         await handle_event_action_callback(update, context, data)
     elif data.startswith('stage_'):
+        if not await check_admin_callback_access(update, context):
+            await query.edit_message_text("❌ Insufficient permissions. Admin access required.")
+            return
         await handle_stage_action_callback(update, context, data)
     elif data.startswith('confirm_publish_'):
+        if not await check_admin_callback_access(update, context):
+            await query.edit_message_text("❌ Insufficient permissions. Admin access required.")
+            return
         await handle_publish_confirmation_callback(update, context, data)
     elif data.startswith('add_stage_'):
+        if not await check_admin_callback_access(update, context):
+            await query.edit_message_text("❌ Insufficient permissions. Admin access required.")
+            return
         await handle_add_stage_callback(update, context, data)
     elif data.startswith('publish_event_'):
+        if not await check_admin_callback_access(update, context):
+            await query.edit_message_text("❌ Insufficient permissions. Admin access required.")
+            return
         await handle_publish_event_callback(update, context, data)
     elif data.startswith('create_session_'):
+        if not await check_admin_callback_access(update, context):
+            await query.edit_message_text("❌ Insufficient permissions. Admin access required.")
+            return
         await handle_create_session_callback(update, context, data)
     elif data.startswith('confirm_session_'):
         await handle_session_creation_callback(update, context, data)
@@ -197,7 +242,9 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     elif data.startswith('export_quest_button_'):
         await handle_export_quest_button_callback(update, context, data)
     else:
-        await query.edit_message_text("❌ Unknown action. Please try again.")
+        from bot.i18n import t, get_lang
+        locale = get_lang(context)
+        await query.edit_message_text(t('error_generic', locale, error="Unknown action. Please try again."))
 
 async def handle_create_event_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle create event button callback."""
@@ -291,38 +338,23 @@ Commands:
         await query.edit_message_text(events_text, reply_markup=reply_markup)
         
     except Exception as e:
-        await query.edit_message_text(f"❌ Error loading events: {str(e)}")
+        from bot.i18n import t, get_lang
+        locale = get_lang(context)
+        await query.edit_message_text(t('error_loading', locale, error=str(e)))
 
 async def handle_help_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle help button callback."""
     query = update.callback_query
     
-    help_text = """
-📖 Quick Help
-
-🎯 Getting Started:
-1. Create an event with /create_event
-2. Add stages with tasks and challenges  
-3. Publish your event when ready
-4. Create a session in your group
-5. Start the adventure!
-
-💡 Pro Tips:
-• Use inline buttons for easier navigation
-• Add me to groups to create sessions
-• All admin operations work in private chat
-• You can run multiple sessions of the same event
-
-🔗 Useful Commands:
-• /create_event - Start building
-• /list_events - View your quests
-• /help - Full command list
-"""
+    from bot.i18n import t, get_lang
+    locale = get_lang(context)
+    
+    help_text = t('help_text', locale)
     
     keyboard = [
-        [InlineKeyboardButton("🎯 Create Event", callback_data='create_event')],
-        [InlineKeyboardButton("📋 My Events", callback_data='list_events')],
-        [InlineKeyboardButton("🔙 Back to Menu", callback_data='back_to_start')]
+        [InlineKeyboardButton(t('create_event_button', locale), callback_data='create_event')],
+        [InlineKeyboardButton(t('my_events_button', locale), callback_data='list_events')],
+        [InlineKeyboardButton(t('back_to_start_button', locale), callback_data='back_to_start')]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
     
@@ -415,7 +447,9 @@ async def handle_stage_action_callback(update: Update, context: ContextTypes.DEF
     query = update.callback_query
     
     # TODO: Implement stage actions
-    await query.edit_message_text("🔧 Stage editor coming soon!")
+    from bot.i18n import t, get_lang
+    locale = get_lang(context)
+    await query.edit_message_text(t('error_generic', locale, error="Stage editor coming soon!"))
 
 async def show_event_editor(query, event_id: str) -> None:
     """Show event editor interface."""
@@ -426,7 +460,9 @@ async def show_event_editor(query, event_id: str) -> None:
         # Get real event data
         event = db_manager.get_event(int(event_id))
         if not event:
-            await query.edit_message_text("❌ Event not found")
+            from bot.i18n import t, get_lang
+            locale = get_lang(context)
+            await query.edit_message_text(t('event_not_found', locale, id=event_id))
             return
         
         # Get stages count
@@ -742,7 +778,7 @@ async def handle_session_creation_callback(update: Update, context: ContextTypes
             return
         
         # Create session
-        session = db_manager.create_session_from_event(event_id, 0, user_id)  # chat_id=0 for now
+        session = db_manager.create_session_from_event(event_id, user_id)
         
         success_message = f"""
 🎉 Session Created Successfully!
@@ -1791,7 +1827,7 @@ async def handle_session_quick_callback(update: Update, context: ContextTypes.DE
             return
         
         # Create session with default settings
-        session = db_manager.create_session_from_event(event_id, 0, user_id)  # chat_id=0 for now
+        session = db_manager.create_session_from_event(event_id, user_id)
         
         success_message = f"""
 🎮 Session Created Successfully!

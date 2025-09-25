@@ -2,7 +2,7 @@
 Database models for VilniusQuests bot
 """
 
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, JSON
+from sqlalchemy import Column, Integer, BigInteger, String, Text, Boolean, DateTime, ForeignKey, JSON
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship
 from datetime import datetime
@@ -101,7 +101,7 @@ class Session(Base):
     
     id = Column(Integer, primary_key=True)
     event_version_id = Column(Integer, ForeignKey('event_versions.id'), nullable=False)
-    tg_chat_id = Column(Integer, nullable=True)  # Telegram group chat ID (set when session starts)
+    tg_chat_id = Column(BigInteger, nullable=True)  # Telegram group chat ID (set when session starts)
     name = Column(String(255))
     status = Column(String(20), default='ready')  # ready, running, paused, finished, aborted
     current_stage_index = Column(Integer, default=0)
@@ -151,7 +151,7 @@ class Team(Base):
     id = Column(Integer, primary_key=True)
     session_id = Column(Integer, ForeignKey('sessions.id'), nullable=False)
     name = Column(String(255))
-    tg_chat_id = Column(Integer)  # Same as session for single-team groups
+    tg_chat_id = Column(BigInteger)  # Same as session for single-team groups
     
     # Team members (JSON list of user IDs)
     members = Column(JSON)

@@ -30,12 +30,12 @@ class DatabaseManager:
             # For SQLite, use regular sync engine (async not always needed for small apps)
             if self.database_url.startswith('sqlite'):
                 self.engine = create_engine(self.database_url, echo=False)
-                self.SessionLocal = sessionmaker(bind=self.engine)
+                self.SessionLocal = sessionmaker(bind=self.engine, autocommit=False, autoflush=False, expire_on_commit=False)
             else:
                 # For PostgreSQL, use async engine
                 async_url = self.database_url.replace('postgresql://', 'postgresql+asyncpg://')
                 self.engine = create_async_engine(async_url, echo=False)
-                self.SessionLocal = async_sessionmaker(bind=self.engine, class_=AsyncSession)
+                self.SessionLocal = async_sessionmaker(bind=self.engine, class_=AsyncSession, expire_on_commit=False)
             
             # Create tables
             if self.database_url.startswith('sqlite'):
@@ -263,17 +263,6 @@ class DatabaseManager:
         with self.get_session() as session:
             return session.query(QuestSession).filter(QuestSession.id == session_id).first()
     
-    def start_session(self, session_id: int):
-        """Start a quest session."""
-        with self.get_session() as session:
-            quest_session = session.query(QuestSession).filter(QuestSession.id == session_id).first()
-            if quest_session:
-                quest_session.status = 'running'
-                from datetime import datetime
-                quest_session.started_at = datetime.utcnow()
-                session.commit()
-                return quest_session
-        return None
     
     # Team operations
     def create_team(self, session_id: int, tg_chat_id: int, name: str = None) -> Team:
@@ -676,7 +665,7 @@ class DatabaseManager:
             }
     
     # Session lifecycle operations
-    def create_session_from_event(self, event_id: int, creator_id: int) -> QuestSession:
+    def create_session_from_event(self, event_id: int, creator_id: int, language: str = "en") -> QuestSession:
         """Create a new session from a published event."""
         with self.get_session() as db_session:
             from datetime import datetime
@@ -715,7 +704,8 @@ class DatabaseManager:
                     'auto_progress': True,
                     'time_limit_per_stage': None,
                     'creator_id': creator_id,  # Store creator_id in settings
-                    'session_code': session_code  # Store session_code in settings
+                    'session_code': session_code,  # Store session_code in settings
+                    'language': language  # Store language preference
                 }
             )
             
@@ -738,6 +728,11 @@ class DatabaseManager:
             session_obj.tg_chat_id = tg_chat_id
             session_obj.status = 'running'
             session_obj.started_at = datetime.utcnow()
+            
+            # Update all teams in this session with the chat ID
+            teams = db_session.query(Team).filter(Team.session_id == session_id).all()
+            for team in teams:
+                team.tg_chat_id = tg_chat_id
             
             db_session.commit()
             db_session.refresh(session_obj)
@@ -2174,6 +2169,30 @@ class DatabaseManager:
             else:
                 logger.warning(f"User {user_id} not found when setting admin status")
 
+    def ensure_user(self, user_id: int, username: str = None, first_name: str = None) -> int:
+        """Ensure user exists in database, create if not. Returns user_id."""
+        with self.get_session() as session:
+            user = session.query(User).filter(User.user_id == user_id).first()
+            if not user:
+                user = User(
+                    user_id=user_id,
+                    username=username,
+                    first_name=first_name,
+                    is_admin=False
+                )
+                session.add(user)
+                session.commit()
+                session.flush()  # Get the ID without refreshing
+                logger.info(f"Created new user: {user_id}")
+            else:
+                # Update existing user info if provided
+                if username and user.username != username:
+                    user.username = username
+                if first_name and user.first_name != first_name:
+                    user.first_name = first_name
+                session.commit()
+            return user_id
+
     def is_admin(self, user_id: int) -> bool:
         """Check if user has admin permissions."""
         with self.get_session() as session:
@@ -2182,31 +2201,22 @@ class DatabaseManager:
                 return user.is_admin
             return False
 
-    # Player join functionality
-    def join_session(self, session_id: int, user_id: int, username: str = None, first_name: str = None) -> Player:
-        """Join a session as a player."""
-        with self.get_session() as db_session:
-            # Check if session exists and is active
-            session_obj = db_session.query(QuestSession).filter(QuestSession.id == session_id).first()
-            if not session_obj:
-                raise ValueError(f"Session {session_id} not found")
-            
-            if session_obj.status not in ['running', 'paused']:
-                raise ValueError(f"Session {session_id} is not active (status: {session_obj.status})")
-            
-            # Check if player already joined
-            existing_player = db_session.query(Player).filter(
+    def get_or_create_player(self, session_id: int, user_id: int, username: str = None, first_name: str = None) -> int:
+        """Get or create a player for a session. Returns player_id."""
+        with self.get_session() as session:
+            # Check if player already exists
+            player = session.query(Player).filter(
                 Player.session_id == session_id,
                 Player.user_id == user_id
             ).first()
             
-            if existing_player:
-                return existing_player  # Already joined
+            if player:
+                return player.id
             
             # Get or create default team
-            default_team = self._get_or_create_default_team(session_id, db_session)
+            default_team = self._get_or_create_default_team(session_id, session)
             
-            # Create player
+            # Create new player
             player = Player(
                 session_id=session_id,
                 team_id=default_team.id,
@@ -2216,17 +2226,85 @@ class DatabaseManager:
                 status='active'
             )
             
-            db_session.add(player)
-            db_session.commit()
-            db_session.refresh(player)
+            session.add(player)
+            session.commit()
+            session.flush()  # Get the ID without refreshing
             
             # Update team members list
-            self._update_team_members(default_team.id, db_session)
+            self._update_team_members(default_team.id, session)
             
-            return player
+            return player.id
+
+    def add_player_to_session(self, session_id: int, user_id: int) -> None:
+        """Add a player to a session (idempotent)."""
+        with self.get_session() as session:
+            # Check if player already exists
+            existing_player = session.query(Player).filter(
+                Player.session_id == session_id,
+                Player.user_id == user_id
+            ).first()
+            
+            if existing_player:
+                return  # Already exists
+            
+            # Get or create default team
+            default_team = self._get_or_create_default_team(session_id, session)
+            
+            # Create new player
+            player = Player(
+                session_id=session_id,
+                team_id=default_team.id,
+                user_id=user_id,
+                status='active'
+            )
+            
+            session.add(player)
+            session.commit()
+            
+            # Update team members list
+            self._update_team_members(default_team.id, session)
+
+    def get_running_session_by_chat(self, chat_id: int) -> dict:
+        """Get running session for a chat. Returns dict with session info."""
+        with self.get_session() as session:
+            quest_session = session.query(QuestSession).filter(
+                QuestSession.tg_chat_id == chat_id,
+                QuestSession.status == 'running'
+            ).first()
+            
+            if not quest_session:
+                return None
+            
+            return {
+                'id': quest_session.id,
+                'event_version_id': quest_session.event_version_id,
+                'current_stage_index': quest_session.current_stage_index,
+                'name': quest_session.name,
+                'status': quest_session.status,
+                'tg_chat_id': quest_session.tg_chat_id
+            }
+
+    # Player join functionality
+    def join_session(self, session_id: int, user_id: int, username: str = None, first_name: str = None) -> int:
+        """Join a session as a player. Returns player_id."""
+        with self.get_session() as db_session:
+            # Check if session exists and is active
+            session_obj = db_session.query(QuestSession).filter(QuestSession.id == session_id).first()
+            if not session_obj:
+                raise ValueError(f"Session {session_id} not found")
+            
+            if session_obj.status not in ['running', 'paused']:
+                raise ValueError(f"Session {session_id} is not active (status: {session_obj.status})")
+            
+            # Use the new DAO method
+            return self.get_or_create_player(session_id, user_id, username, first_name)
     
     def _get_or_create_default_team(self, session_id: int, db_session) -> Team:
         """Get or create a default team for the session."""
+        # Get session to get tg_chat_id
+        session_obj = db_session.query(QuestSession).filter(QuestSession.id == session_id).first()
+        tg_chat_id = session_obj.tg_chat_id if session_obj else None
+        
         # Look for existing default team
         default_team = db_session.query(Team).filter(
             Team.session_id == session_id,
@@ -2238,7 +2316,7 @@ class DatabaseManager:
             default_team = Team(
                 session_id=session_id,
                 name='Default Team',
-                tg_chat_id=None,  # Will be set when session starts
+                tg_chat_id=tg_chat_id,  # Set from session
                 members=[],  # Empty initially
                 current_stage_index=1,
                 total_score=0
@@ -2246,6 +2324,11 @@ class DatabaseManager:
             db_session.add(default_team)
             db_session.commit()
             db_session.refresh(default_team)
+        else:
+            # Update existing team's tg_chat_id if needed
+            if default_team.tg_chat_id != tg_chat_id:
+                default_team.tg_chat_id = tg_chat_id
+                db_session.commit()
         
         return default_team
     
@@ -2271,13 +2354,14 @@ class DatabaseManager:
                 Player.status == 'active'
             ).all()
     
-    def get_player_by_session_and_user(self, session_id: int, user_id: int) -> Player:
-        """Get a player by session and user ID."""
+    def get_player_by_session_and_user(self, session_id: int, user_id: int) -> int:
+        """Get a player by session and user ID. Returns player_id or None."""
         with self.get_session() as session:
-            return session.query(Player).filter(
+            player = session.query(Player).filter(
                 Player.session_id == session_id,
                 Player.user_id == user_id
             ).first()
+            return player.id if player else None
     
     def get_team_by_id(self, team_id: int) -> Team:
         """Get a team by its ID."""

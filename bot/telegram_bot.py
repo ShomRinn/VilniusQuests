@@ -17,6 +17,7 @@ from telegram.ext import (
     filters,
     ContextTypes
 )
+from telegram import BotCommand, BotCommandScope, BotCommandScopeAllPrivateChats, BotCommandScopeAllGroupChats
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -55,23 +56,24 @@ class VilniusQuestsBot:
         self.application.add_handler(CommandHandler("start", start_command))
         self.application.add_handler(CommandHandler("help", help_command))
         
-        # Event management commands
-        self.application.add_handler(CommandHandler("create_event", create_event_command))
-        self.application.add_handler(CommandHandler("list_events", list_events_command))
-        self.application.add_handler(CommandHandler("publish_event", publish_event_command))
+        # Event management commands (admin only - private chat)
+        self.application.add_handler(CommandHandler("create_event", create_event_command, filters.ChatType.PRIVATE))
+        self.application.add_handler(CommandHandler("list_events", list_events_command, filters.ChatType.PRIVATE))
+        self.application.add_handler(CommandHandler("publish_event", publish_event_command, filters.ChatType.PRIVATE))
         
-        # Stage management commands  
-        self.application.add_handler(CommandHandler("add_stage", add_stage_command))
-        self.application.add_handler(CommandHandler("edit_stage", edit_stage_command))
-        self.application.add_handler(CommandHandler("list_stages", list_stages_command))
-        self.application.add_handler(CommandHandler("delete_stage", delete_stage_command))
-        self.application.add_handler(CommandHandler("duplicate_stage", duplicate_stage_command))
+        # Stage management commands (admin only - private chat)
+        self.application.add_handler(CommandHandler("add_stage", add_stage_command, filters.ChatType.PRIVATE))
+        self.application.add_handler(CommandHandler("edit_stage", edit_stage_command, filters.ChatType.PRIVATE))
+        self.application.add_handler(CommandHandler("list_stages", list_stages_command, filters.ChatType.PRIVATE))
+        self.application.add_handler(CommandHandler("delete_stage", delete_stage_command, filters.ChatType.PRIVATE))
+        self.application.add_handler(CommandHandler("duplicate_stage", duplicate_stage_command, filters.ChatType.PRIVATE))
         
         # Session management commands
-        self.application.add_handler(CommandHandler("create_session", create_session_command))
+        self.application.add_handler(CommandHandler("create_session", create_session_command, filters.ChatType.PRIVATE))
         self.application.add_handler(CommandHandler("session_start", session_start_command))
         self.application.add_handler(CommandHandler("session_status", session_status_command))
-        self.application.add_handler(CommandHandler("join", join_command))
+        self.application.add_handler(CommandHandler("session_end", session_end_command))
+        self.application.add_handler(CommandHandler("join", join_command, filters.ChatType.GROUPS))
         
         # Language switching
         self.application.add_handler(CommandHandler("set_lang", set_lang_command))
@@ -96,6 +98,50 @@ class VilniusQuestsBot:
         
         # Error handler
         self.application.add_error_handler(error_handler)
+        
+        # Set up command scopes
+        self.setup_command_scopes()
+    
+    def setup_command_scopes(self):
+        """Set up command scopes to hide admin commands from players."""
+        # Admin commands (private chats only)
+        admin_commands = [
+            BotCommand("start", "Start the bot"),
+            BotCommand("help", "Show help"),
+            BotCommand("create_event", "Create a new quest event"),
+            BotCommand("list_events", "List your events"),
+            BotCommand("publish_event", "Publish an event"),
+            BotCommand("add_stage", "Add a stage to an event"),
+            BotCommand("edit_stage", "Edit a stage"),
+            BotCommand("list_stages", "List stages of an event"),
+            BotCommand("delete_stage", "Delete a stage"),
+            BotCommand("duplicate_stage", "Duplicate a stage"),
+            BotCommand("create_session", "Create a session from an event"),
+            BotCommand("session_start", "Start a session"),
+            BotCommand("session_status", "Check session status"),
+            BotCommand("session_end", "End current session"),
+            BotCommand("set_lang", "Change language"),
+        ]
+        
+        # Player commands (group chats only)
+        player_commands = [
+            BotCommand("help", "Show player help"),
+            BotCommand("join", "Join the current quest"),
+            BotCommand("session_status", "Check quest status"),
+            BotCommand("set_lang", "Change language"),
+        ]
+        
+        # Set commands for private chats (admin scope)
+        self.application.bot.set_my_commands(
+            commands=admin_commands,
+            scope=BotCommandScopeAllPrivateChats()
+        )
+        
+        # Set commands for group chats (player scope)
+        self.application.bot.set_my_commands(
+            commands=player_commands,
+            scope=BotCommandScopeAllGroupChats()
+        )
     
     async def start(self):
         """Start the bot with proper async handling."""
