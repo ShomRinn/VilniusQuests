@@ -771,9 +771,8 @@ Choose an event to start in this group:
     for i, event in enumerate(events):
         # Get latest version for this event
         event_version = db_manager.get_latest_event_version(event.id)
-        version_text = f"v{event_version.version}" if event_version else "v1"
         
-        button_text = f"🎯 {event.title} {version_text}"
+        button_text = f"🎯 {event.title}"
         callback_data = f"select_event_{event.id}_{event_version.id if event_version else 0}"
         keyboard.append([InlineKeyboardButton(button_text, callback_data=callback_data)])
     
@@ -1587,24 +1586,20 @@ async def send_stage_to_team(bot, session, team, stage_data):
         
         # Add scoring details
         stage_message += f"""
-💰 Scoring System:
-• Base Points: {stage_data.get('base_points', 0)}
-• Speed Bonus: Up to 50% for quick answers ⚡
-• Streak Bonus: 20% per consecutive correct answer 🔥
-• Hint Penalty: -10% per hint used 💡
+💰 Scoring:
+• Base Points: {stage_data.get('base_points', 0)} points for correct answer
+• Skip Stage: 0 points (no penalty)
 """
-
-        if time_limit:
-            stage_message += f"• Time Bonus: Full bonus if completed under 5 minutes\n"
 
         stage_message += f"""
 📝 How to Answer:
 Simply type your answer in this chat. The bot will automatically check it!
 
-💡 Team Commands:
-• Type `hint` for a clue (costs points)
-• Type `progress` to see your stats
-• Type `leaderboard` to see rankings
+🎮 Use the buttons below for:
+• 💡 Get hints (costs points)
+• 📊 Check your progress
+• 🏆 View leaderboard
+• ⏭️ Skip stage (no points)
 
 🚀 Timer started! Good luck {team.name}!
 """
@@ -1616,10 +1611,11 @@ Simply type your answer in this chat. The bot will automatically check it!
         if hints:
             keyboard.append([InlineKeyboardButton("💡 Get Hint", callback_data=f'hint_{team.id}_{stage_data["order_index"]}')])
         
-        # Always show progress and leaderboard buttons
+        # Always show progress, leaderboard, and skip buttons
         keyboard.extend([
             [InlineKeyboardButton("📊 Team Progress", callback_data=f'team_progress_{session.id}')],
-            [InlineKeyboardButton("🏆 Leaderboard", callback_data=f'leaderboard_{session.id}')]
+            [InlineKeyboardButton("🏆 Leaderboard", callback_data=f'leaderboard_{session.id}')],
+            [InlineKeyboardButton("⏭️ Skip Stage", callback_data=f'skip_stage_{team.id}_{stage_data["order_index"]}')]
         ])
         reply_markup = InlineKeyboardMarkup(keyboard)
         

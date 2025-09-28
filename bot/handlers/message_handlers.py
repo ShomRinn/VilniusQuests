@@ -886,7 +886,7 @@ Answer challenges directly in this chat!
         event_version = db_manager.get_event_version(session.event_version_id)
         stages = event_version.snapshot_data['stages']
         
-        if session.current_stage_index >= len(stages):
+        if team.current_stage_index >= len(stages):
             await update.message.reply_text(f"""
 🎉 Quest Complete!
 
@@ -895,8 +895,8 @@ Check `/leaderboard` to see final results!
 """)
             return
         
-        # Get current stage (0-indexed in session)
-        current_stage = stages[session.current_stage_index]
+        # Get current stage (0-indexed) - use team's current stage index
+        current_stage = stages[team.current_stage_index]
         
         # Validate answer
         correct_answers = current_stage.get('correct_answers', [])
@@ -936,31 +936,14 @@ Moving to next stage...
             
             return
         
-        # Calculate advanced scoring
+        # Simple scoring - just base points
         base_points = current_stage.get('base_points', 0)
         points_awarded = 0
-        scoring_details = {}
+        scoring_details = {'final_score': 0, 'speed_bonus': 0, 'streak_bonus': 0, 'hint_penalty': 0}
         
         if is_correct:
-            from datetime import datetime
-            attempt_time = datetime.utcnow()
-            stage_start_time = None
-            hint_count = 0
-            
-            if timer_status.get('active'):
-                stage_start_time = timer_status.get('start_time')
-                hint_count = timer_status.get('hints_used', 0)
-            
-            scoring_details = db_manager.calculate_stage_score(
-                team.id,
-                team.current_stage_index,
-                base_points,
-                stage_start_time,
-                attempt_time,
-                hint_count
-            )
-            
-            points_awarded = scoring_details['final_score']
+            points_awarded = base_points
+            scoring_details = {'final_score': base_points, 'speed_bonus': 0, 'streak_bonus': 0, 'hint_penalty': 0}
         
         # Record attempt
         attempt = db_manager.record_team_attempt(
@@ -1007,43 +990,22 @@ Your team has successfully completed all {len(stages)} stages!
 
 🎖️ Achievements:
 • Quest Completed ✅
-• Total Attempts: {performance_stats.get('total_attempts', 0)}
 
 🥇 Check the leaderboard to see your final ranking!
 """)
             else:
                 next_stage = stages[team.current_stage_index - 1]
                 
-                # Build detailed scoring message
+                # Simple scoring message
                 scoring_message = f"""
-✅ Correct Answer! +{points_awarded} points
+✅ Correct Answer!
 
-🎯 Great job {user.first_name}! {team.name} is advancing!
-"""
-                
-                # Add scoring breakdown if available
-                if scoring_details:
-                    scoring_message += f"""
-💰 Scoring Breakdown:
-• Base Points: +{scoring_details.get('base_points', 0)}
-"""
-                    if scoring_details.get('time_bonus', 0) > 0:
-                        scoring_message += f"• Speed Bonus: +{scoring_details['time_bonus']} ⚡\n"
-                    if scoring_details.get('streak_bonus', 0) > 0:
-                        scoring_message += f"• Streak Bonus: +{scoring_details['streak_bonus']} 🔥\n"
-                    if scoring_details.get('hint_penalty', 0) > 0:
-                        scoring_message += f"• Hint Penalty: -{scoring_details['hint_penalty']} 💡\n"
-                
-                # Add current status
-                if timer_status.get('active'):
-                    elapsed = timer_status.get('elapsed_minutes', 0)
-                    scoring_message += f"• Time Taken: {elapsed:.1f} minutes\n"
-                
-                scoring_message += f"""
-📈 Team Status:
-• Current Score: {team.total_score} points
-• Stage Progress: {team.current_stage_index}/{len(stages)} completed
-• Performance: {'🔥 On Fire!' if scoring_details.get('streak_bonus', 0) > 0 else '🎯 Steady Progress'}
+{team.name}, you've solved Stage {team.current_stage_index + 1}: {current_stage['title']}
+
+📊 Points earned: {points_awarded} points
+🏆 Total Score: {team.total_score} points
+
+Stage Progress: {team.current_stage_index + 1}/{len(stages)} completed
 
 🚀 Next Challenge Coming Up...
 """

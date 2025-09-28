@@ -61,6 +61,10 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_leaderboard_callback(update, context, data)
     elif data.startswith('team_progress_'):
         await handle_team_progress_callback(update, context, data)
+    elif data.startswith('skip_stage_'):
+        await handle_skip_stage_callback(update, context, data)
+    elif data.startswith('hint_'):
+        await handle_hint_callback(update, context, data)
     elif data == 'export_quest_menu':
         await handle_export_quest_menu_callback(update, context)
     elif data.startswith('export_quest_button_'):
@@ -1275,6 +1279,256 @@ Choose a ranking category:
             await query.message.reply_text("❌ Error loading leaderboard")
         else:
             await query.edit_message_text("❌ Error loading leaderboard")
+
+async def handle_skip_stage_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle skip stage callback queries."""
+    query = update.callback_query
+    await query.answer()
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Extract team_id and stage_index from callback data: skip_stage_<team_id>_<stage_index>
+        parts = data.split('_')
+        if len(parts) < 4:
+            await query.message.reply_text("❌ Invalid skip request")
+            return
+            
+        team_id = int(parts[2])
+        stage_index = int(parts[3])
+        
+        # Get team and session info
+        team = db_manager.get_team(team_id)
+        if not team:
+            await query.message.reply_text("❌ Team not found")
+            return
+            
+        session = db_manager.get_session_by_id(team.session_id)
+        if not session:
+            await query.message.reply_text("❌ Session not found")
+            return
+        
+        # Verify the user is part of this team
+        user_id = update.effective_user.id
+        if not team.members or str(user_id) not in [str(m) for m in team.members]:
+            await query.answer("❌ You're not part of this team", show_alert=True)
+            return
+        
+        # Verify this is the current stage (convert order_index to 0-based index)
+        current_stage_order_index = team.current_stage_index + 1  # Convert 0-based to 1-based
+        if current_stage_order_index != stage_index:
+            await query.message.reply_text(f"❌ This stage is no longer active (current: {current_stage_order_index}, requested: {stage_index})")
+            return
+        
+        # Get event version and stages
+        event_version = db_manager.get_event_version(session.event_version_id)
+        stages = event_version.snapshot_data['stages']
+        # Convert order_index (1-based) to array index (0-based)
+        stage_array_index = stage_index - 1
+        current_stage = stages[stage_array_index] if 0 <= stage_array_index < len(stages) else None
+        
+        if not current_stage:
+            await query.message.reply_text("❌ Stage not found")
+            return
+        
+        # Record skip attempt with 0 points
+        db_manager.record_team_attempt(
+            team.id, 
+            team.current_stage_index,  # Current stage being skipped
+            "[SKIPPED]",  # Special marker for skipped stages
+            False,  # Not correct since it was skipped
+            0  # 0 points for skipped stage
+        )
+        
+        # Skip the stage (advance without points)
+        db_manager.advance_team_stage(team.id)
+        
+        # Send skip confirmation
+        skip_message = f"""
+⏭️ Stage Skipped
+
+{team.name} has skipped Stage {stage_index}: {current_stage['title']}
+
+📊 No points awarded for skipped stage
+🎯 Moving to next challenge...
+"""
+        
+        await query.message.reply_text(skip_message)
+        
+        # Send next stage if available
+        team = db_manager.get_team(team.id)  # Refresh team data
+        
+        if team.current_stage_index < len(stages):
+            next_stage = stages[team.current_stage_index]
+            from handlers.command_handlers import send_stage_to_team
+            await send_stage_to_team(context.bot, session, team, next_stage)
+        else:
+            # Quest completed
+            await query.message.reply_text(f"""
+🎉 Quest Complete!
+
+Congratulations {team.name}! You've completed all stages.
+
+📊 Final Score: {team.total_score} points
+🏆 Check the leaderboard to see your final ranking!
+""")
+            
+            # Mark team as completed
+            from database.models import Team
+            with db_manager.get_session() as db_session:
+                team_obj = db_session.query(Team).filter(Team.id == team.id).first()
+                if team_obj:
+                    team_obj.status = 'completed'
+                    db_session.commit()
+            
+            # Check if all teams completed
+            all_teams = db_manager.get_teams(session.id)
+            all_completed = all(t.status == 'completed' for t in all_teams)
+            
+            if all_completed:
+                db_manager.update_session_status(session.id, 'completed')
+        
+    except Exception as e:
+        logger.error(f"Error in skip stage callback: {e}")
+        await query.message.reply_text(f"❌ Error skipping stage: {str(e)}")
+
+async def handle_hint_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle hint button callback queries."""
+    query = update.callback_query
+    await query.answer()
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Extract team_id and stage_index from callback data: hint_<team_id>_<stage_index>
+        parts = data.split('_')
+        if len(parts) < 3:
+            await query.message.reply_text("❌ Invalid hint request")
+            return
+            
+        team_id = int(parts[1])
+        stage_index = int(parts[2])
+        
+        # Get team and session info
+        team = db_manager.get_team(team_id)
+        if not team:
+            await query.message.reply_text("❌ Team not found")
+            return
+            
+        session = db_manager.get_session_by_id(team.session_id)
+        if not session:
+            await query.message.reply_text("❌ Session not found")
+            return
+        
+        # Verify the user is part of this team
+        user_id = update.effective_user.id
+        if not team.members or str(user_id) not in [str(m) for m in team.members]:
+            await query.answer("❌ You're not part of this team", show_alert=True)
+            return
+        
+        # Verify this is the current stage (convert order_index to 0-based index)
+        current_stage_order_index = team.current_stage_index + 1  # Convert 0-based to 1-based
+        if current_stage_order_index != stage_index:
+            await query.message.reply_text(f"❌ This stage is no longer active (current: {current_stage_order_index}, requested: {stage_index})")
+            return
+        
+        # Get event version and current stage
+        event_version = db_manager.get_event_version(session.event_version_id)
+        stages = event_version.snapshot_data['stages']
+        # Convert order_index (1-based) to array index (0-based)
+        stage_array_index = stage_index - 1
+        current_stage = stages[stage_array_index] if 0 <= stage_array_index < len(stages) else None
+        
+        if not current_stage:
+            await query.message.reply_text("❌ Stage not found")
+            return
+        
+        # Get stage hints
+        stage_hints = current_stage.get('hints', [])
+        if not stage_hints:
+            await query.message.reply_text(f"""
+💡 No Hints Available
+
+{team.name}, there are no hints configured for this stage.
+
+🎯 Current Challenge: {current_stage['title']}
+💪 Keep trying! You can solve this without hints.
+""")
+            return
+        
+        # Check hint delay (first hint is always available)
+        hint_delay = current_stage.get('hint_delay_minutes', 5)
+        timer_status = db_manager.get_stage_timer_status(team.id, stage_index)
+        hints_used = db_manager.get_hints_used(team.id, stage_index)
+        
+        # First hint is always available, subsequent hints require delay
+        if hints_used > 0 and timer_status.get('active'):
+            elapsed = timer_status.get('elapsed_minutes', 0)
+            if elapsed < hint_delay:
+                remaining = hint_delay - elapsed
+                await query.message.reply_text(f"""
+💡 Next Hint Not Yet Available
+
+{team.name}, additional hints will be available after {hint_delay} minutes.
+
+⏰ Time Elapsed: {elapsed:.1f} minutes
+⏰ Next Hint Available: {hint_delay} minutes
+💡 Hints Used: {hints_used}/{len(stage_hints)}
+
+🎯 Keep working on the challenge! Next hint coming soon.
+""")
+                return
+        
+        # Check if all hints have been used
+        if hints_used >= len(stage_hints):
+            await query.message.reply_text(f"""
+💡 All Hints Used
+
+{team.name}, you've used all {len(stage_hints)} available hints for this stage.
+
+🎯 Current Challenge: {current_stage['title']}
+💪 Keep trying! The answer is within reach.
+""")
+            return
+        
+        # Provide next hint
+        hint_text = stage_hints[hints_used]
+        base_points = current_stage.get('base_points', 0)
+        hint_penalty = int(base_points * 0.1)  # 10% penalty per hint
+        
+        # Record hint usage
+        hint_result = db_manager.use_hint(team.id, stage_index, hints_used)
+        
+        if hint_result['success']:
+            # Get the updated count from database after recording the hint
+            total_hints_used = db_manager.get_hints_used(team.id, stage_index)
+            
+            await query.message.reply_text(f"""
+💡 Hint #{total_hints_used} for {team.name}
+
+🔍 Stage {stage_index}: {current_stage['title']}
+
+💭 Hint: {hint_text}
+
+📊 Hint Impact:
+• Cost: -{hint_penalty} points when you answer correctly
+• Hints Used: {total_hints_used}/{len(stage_hints)}
+• Remaining: {len(stage_hints) - total_hints_used} hints
+
+💪 You're getting closer! Use this clue wisely.
+""")
+        else:
+            await query.message.reply_text(f"""
+💡 Hint Error
+
+{team.name}, there was a problem providing the hint. Please try again.
+""")
+            
+    except Exception as e:
+        logger.error(f"Error in hint callback: {e}")
+        await query.message.reply_text(f"❌ Error getting hint: {str(e)}")
 
 async def handle_export_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle export-related callback queries."""

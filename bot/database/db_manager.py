@@ -1034,6 +1034,14 @@ class DatabaseManager:
         
         # Time-based scoring
         if stage_start_time and attempt_time:
+            from datetime import timezone
+            
+            # Ensure both datetimes have consistent timezone info
+            if stage_start_time.tzinfo is None:
+                stage_start_time = stage_start_time.replace(tzinfo=timezone.utc)
+            if attempt_time.tzinfo is None:
+                attempt_time = attempt_time.replace(tzinfo=timezone.utc)
+                
             time_taken = (attempt_time - stage_start_time).total_seconds() / 60  # minutes
             
             # Time bonus: Full bonus if under 5 min, decreasing to 0 at 30 min
@@ -1107,7 +1115,7 @@ class DatabaseManager:
     def get_stage_timer_status(self, team_id: int, stage_index: int) -> dict:
         """Get current timer status for a team's stage."""
         with self.get_session() as session:
-            from datetime import datetime
+            from datetime import datetime, timezone
             
             team = session.query(Team).filter(Team.id == team_id).first()
             if not team or not team.team_metadata:
@@ -1120,8 +1128,12 @@ class DatabaseManager:
                 return {'active': False}
             
             start_time = datetime.fromisoformat(timer_data['stage_start_time'])
+            # Ensure start_time is timezone-aware
+            if start_time.tzinfo is None:
+                start_time = start_time.replace(tzinfo=timezone.utc)
+                
             time_limit = timer_data.get('time_limit_minutes')
-            current_time = datetime.utcnow()
+            current_time = datetime.utcnow().replace(tzinfo=timezone.utc)
             
             elapsed_minutes = (current_time - start_time).total_seconds() / 60
             
@@ -1146,31 +1158,80 @@ class DatabaseManager:
         """Record hint usage and return hint content."""
         with self.get_session() as session:
             from datetime import datetime
+            from database.models import HintUsage, Team, Session, EventVersion
             
             # Update hint count in timer
             team = session.query(Team).filter(Team.id == team_id).first()
             if not team:
                 return {'success': False, 'error': 'Team not found'}
             
-            if not team.metadata:
-                team.metadata = {}
+            # Get the actual stage_id from the stage_index
+            session_obj = session.query(Session).filter(Session.id == team.session_id).first()
+            if not session_obj:
+                return {'success': False, 'error': 'Session not found'}
+                
+            event_version = session.query(EventVersion).filter(EventVersion.id == session_obj.event_version_id).first()
+            if not event_version:
+                return {'success': False, 'error': 'Event version not found'}
+                
+            # Get stage_id from the stage_index
+            stages = event_version.snapshot_data['stages']
+            if stage_index >= len(stages):
+                return {'success': False, 'error': 'Stage index out of bounds'}
+                
+            stage_id = stages[stage_index]['id']
+            
+            if not team.team_metadata:
+                team.team_metadata = {}
             
             timer_key = f'stage_{stage_index}_timer'
-            if timer_key in team.metadata:
-                team.metadata[timer_key]['hints_used'] += 1
+            if timer_key in team.team_metadata:
+                team.team_metadata[timer_key]['hints_used'] += 1
             
             # Log hint usage
             hint_usage = HintUsage(
                 team_id=team_id,
-                stage_index=stage_index,
-                hint_index=hint_index,
-                used_at=datetime.utcnow()
+                stage_id=stage_id,
+                hint_index=hint_index
             )
             
             session.add(hint_usage)
             session.commit()
             
-            return {'success': True, 'hints_used': team.metadata[timer_key].get('hints_used', 0)}
+            return {'success': True, 'hints_used': team.team_metadata[timer_key].get('hints_used', 0) if timer_key in team.team_metadata else 1}
+    
+    def get_hints_used(self, team_id: int, stage_index: int) -> int:
+        """Get the number of hints used by a team for a specific stage."""
+        with self.get_session() as session:
+            from database.models import HintUsage, Team, Session, EventVersion
+            
+            # Get the actual stage_id from the stage_index
+            team = session.query(Team).filter(Team.id == team_id).first()
+            if not team:
+                return 0
+                
+            session_obj = session.query(Session).filter(Session.id == team.session_id).first()
+            if not session_obj:
+                return 0
+                
+            event_version = session.query(EventVersion).filter(EventVersion.id == session_obj.event_version_id).first()
+            if not event_version:
+                return 0
+                
+            # Get stage_id from the stage_index
+            stages = event_version.snapshot_data['stages']
+            if stage_index >= len(stages):
+                return 0
+                
+            stage_id = stages[stage_index]['id']
+            
+            # Count hint usages for this team and stage_id
+            hint_count = session.query(HintUsage).filter(
+                HintUsage.team_id == team_id,
+                HintUsage.stage_id == stage_id
+            ).count()
+            
+            return hint_count
     
     def get_team_performance_stats(self, team_id: int) -> dict:
         """Get comprehensive team performance statistics."""
@@ -1197,9 +1258,13 @@ class DatabaseManager:
             # Calculate average time per stage
             stage_times = []
             if team.team_metadata:
+                from datetime import timezone
                 for key, timer_data in team.team_metadata.items():
                     if key.startswith('stage_') and key.endswith('_timer'):
                         start_time = datetime.fromisoformat(timer_data['stage_start_time'])
+                        # Ensure start_time is timezone-aware
+                        if start_time.tzinfo is None:
+                            start_time = start_time.replace(tzinfo=timezone.utc)
                         # Find corresponding correct attempt
                         stage_index = int(key.split('_')[1])
                         correct_attempt = next((a for a in correct_attempts if a.stage_index == stage_index), None)
@@ -1259,7 +1324,7 @@ class DatabaseManager:
     def record_team_attempt(self, team_id: int, stage_index: int, answer: str, is_correct: bool, points_awarded: int = 0) -> 'Attempt':
         """Record a team's attempt at a stage."""
         with self.get_session() as session:
-            from datetime import datetime
+            from datetime import datetime, timezone
             
             # Get team to find session_id
             team = session.query(Team).filter(Team.id == team_id).first()
@@ -1292,7 +1357,7 @@ class DatabaseManager:
                 user_id=0,  # We don't track individual users in group quests
                 answer_text=answer,
                 is_correct=is_correct,
-                submitted_at=datetime.utcnow()
+                submitted_at=datetime.utcnow().replace(tzinfo=timezone.utc)
             )
             
             session.add(attempt)
@@ -1686,7 +1751,11 @@ class DatabaseManager:
                     timers = [v for k, v in team.team_metadata.items() if k.startswith('stage_') and k.endswith('_timer')]
                     if timers:
                         try:
+                            from datetime import timezone
                             start_time = min(datetime.fromisoformat(t['stage_start_time']) for t in timers)
+                            # Ensure start_time is timezone-aware
+                            if start_time.tzinfo is None:
+                                start_time = start_time.replace(tzinfo=timezone.utc)
                             end_time = max(a.submitted_at for a in team_attempts if a.is_correct)
                             completion_time = (end_time - start_time).total_seconds() / 60  # minutes
                             team_completion_times.append(completion_time)
