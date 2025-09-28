@@ -116,6 +116,10 @@ class VilniusQuestsBot:
         from handlers.message_handlers import handle_document_message
         self.application.add_handler(MessageHandler(filters.Document.ALL, handle_document_message))
         
+        # Sticker handlers for voting
+        from handlers.message_handlers import handle_sticker_message
+        self.application.add_handler(MessageHandler(filters.Sticker.ALL, handle_sticker_message))
+        
         # Message handlers for text input
         self.application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message))
         

@@ -8,7 +8,7 @@ from datetime import datetime
 from sqlalchemy import create_engine, func
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-from .models import Base, Event, Stage, Session as QuestSession, Team, Attempt, Score, EventVersion, HintUsage, AuditLog
+from .models import Base, Event, Stage, Session as Session, Team, Attempt, Score, EventVersion, HintUsage, AuditLog
 
 logger = logging.getLogger(__name__)
 
@@ -237,10 +237,10 @@ class DatabaseManager:
             return False
     
     # Session operations
-    def create_session(self, event_version_id: int, tg_chat_id: int, name: str = None) -> QuestSession:
+    def create_session(self, event_version_id: int, tg_chat_id: int, name: str = None) -> Session:
         """Create a new quest session."""
         with self.get_session() as session:
-            quest_session = QuestSession(
+            quest_session = Session(
                 event_version_id=event_version_id,
                 tg_chat_id=tg_chat_id,
                 name=name
@@ -250,23 +250,23 @@ class DatabaseManager:
             session.refresh(quest_session)
             return quest_session
     
-    def get_session_by_chat(self, tg_chat_id: int) -> QuestSession:
+    def get_session_by_chat(self, tg_chat_id: int) -> Session:
         """Get active session for a chat."""
         with self.get_session() as session:
-            return session.query(QuestSession).filter(
-                QuestSession.tg_chat_id == tg_chat_id,
-                QuestSession.status.in_(['ready', 'running', 'paused'])
+            return session.query(Session).filter(
+                Session.tg_chat_id == tg_chat_id,
+                Session.status.in_(['ready', 'running', 'paused'])
             ).first()
     
-    def get_session_by_id(self, session_id: int) -> QuestSession:
+    def get_session_by_id(self, session_id: int) -> Session:
         """Get a session by its ID."""
         with self.get_session() as session:
-            return session.query(QuestSession).filter(QuestSession.id == session_id).first()
+            return session.query(Session).filter(Session.id == session_id).first()
     
     def start_session(self, session_id: int):
         """Start a quest session."""
         with self.get_session() as session:
-            quest_session = session.query(QuestSession).filter(QuestSession.id == session_id).first()
+            quest_session = session.query(Session).filter(Session.id == session_id).first()
             if quest_session:
                 quest_session.status = 'running'
                 from datetime import datetime
@@ -362,7 +362,7 @@ class DatabaseManager:
     def advance_session_stage(self, session_id: int) -> bool:
         """Advance the entire session to the next stage."""
         with self.get_session() as session:
-            quest_session = session.query(QuestSession).filter(QuestSession.id == session_id).first()
+            quest_session = session.query(Session).filter(Session.id == session_id).first()
             if quest_session:
                 quest_session.current_stage_index += 1
                 session.commit()
@@ -397,8 +397,8 @@ class DatabaseManager:
     def get_sessions_by_chat(self, tg_chat_id: int) -> list:
         """Get all sessions for a specific chat."""
         with self.get_session() as session:
-            return session.query(QuestSession).filter(
-                QuestSession.tg_chat_id == tg_chat_id
+            return session.query(Session).filter(
+                Session.tg_chat_id == tg_chat_id
             ).all()
     
     # Attempt operations
@@ -568,9 +568,9 @@ class DatabaseManager:
             
             # Check if any sessions exist for these versions
             for event_version in event_versions:
-                active_sessions = session.query(QuestSession).filter(
-                    QuestSession.event_version_id == event_version.id,
-                    QuestSession.status.in_(['ready', 'running', 'paused'])
+                active_sessions = session.query(Session).filter(
+                    Session.event_version_id == event_version.id,
+                    Session.status.in_(['ready', 'running', 'paused'])
                 ).count()
                 if active_sessions > 0:
                     return True
@@ -775,7 +775,7 @@ class DatabaseManager:
             }
     
     # Session lifecycle operations
-    def create_session_from_event(self, event_id: int, chat_id: int, creator_id: int) -> QuestSession:
+    def create_session_from_event(self, event_id: int, chat_id: int, creator_id: int) -> Session:
         """Create a new session from a published event."""
         with self.get_session() as db_session:
             from datetime import datetime
@@ -802,7 +802,7 @@ class DatabaseManager:
             session_code = secrets.token_urlsafe(8)[:8].upper()
             
             # Create session
-            new_session = QuestSession(
+            new_session = Session(
                 event_version_id=event_version.id,
                 tg_chat_id=chat_id,
                 name=f"Session for Event {event_id}",
@@ -823,12 +823,12 @@ class DatabaseManager:
             
             return new_session
     
-    def start_session(self, session_id: int, chat_id: int) -> QuestSession:
+    def start_session(self, session_id: int, chat_id: int) -> Session:
         """Start a session in a specific chat."""
         with self.get_session() as session:
             from datetime import datetime
             
-            session_obj = session.query(QuestSession).filter(QuestSession.id == session_id).first()
+            session_obj = session.query(Session).filter(Session.id == session_id).first()
             if not session_obj:
                 raise ValueError(f"Session {session_id} not found")
             
@@ -841,18 +841,18 @@ class DatabaseManager:
             
             return session_obj
     
-    def get_active_session_for_chat(self, chat_id: int) -> QuestSession:
+    def get_active_session_for_chat(self, chat_id: int) -> Session:
         """Get active session for a chat."""
         with self.get_session() as session:
-            return session.query(QuestSession).filter(
-                QuestSession.tg_chat_id == chat_id,
-                QuestSession.status.in_(['running', 'paused'])
+            return session.query(Session).filter(
+                Session.tg_chat_id == chat_id,
+                Session.status.in_(['running', 'paused'])
             ).first()
     
     def pause_session(self, session_id: int) -> bool:
         """Pause a running session."""
         with self.get_session() as session:
-            session_obj = session.query(QuestSession).filter(QuestSession.id == session_id).first()
+            session_obj = session.query(Session).filter(Session.id == session_id).first()
             if not session_obj:
                 return False
             
@@ -863,7 +863,7 @@ class DatabaseManager:
     def resume_session(self, session_id: int) -> bool:
         """Resume a paused session."""
         with self.get_session() as session:
-            session_obj = session.query(QuestSession).filter(QuestSession.id == session_id).first()
+            session_obj = session.query(Session).filter(Session.id == session_id).first()
             if not session_obj:
                 return False
             
@@ -876,12 +876,23 @@ class DatabaseManager:
         with self.get_session() as session:
             from datetime import datetime
             
-            session_obj = session.query(QuestSession).filter(QuestSession.id == session_id).first()
+            session_obj = session.query(Session).filter(Session.id == session_id).first()
             if not session_obj:
                 return False
             
             session_obj.status = 'finished'
             session_obj.finished_at = datetime.utcnow()
+            session.commit()
+            return True
+    
+    def update_session_status(self, session_id: int, status: str) -> bool:
+        """Update session status."""
+        with self.get_session() as session:
+            session_obj = session.query(Session).filter(Session.id == session_id).first()
+            if not session_obj:
+                return False
+            
+            session_obj.status = status
             session.commit()
             return True
     
@@ -963,7 +974,74 @@ class DatabaseManager:
     def get_sessions(self, limit: int = 50) -> list:
         """Get all sessions, ordered by creation date."""
         with self.get_session() as session:
-            return session.query(QuestSession).order_by(Session.created_at.desc()).limit(limit).all()
+            return session.query(Session).order_by(Session.created_at.desc()).limit(limit).all()
+    
+    # Voting operations
+    def add_vote(self, session_id: int, user_id: int, vote_type: str, vote_method: str = 'button') -> bool:
+        """Add or update a user's vote for quest participation."""
+        with self.get_session() as session:
+            from database.models import Vote
+            
+            # Check if user already voted
+            existing_vote = session.query(Vote).filter(
+                Vote.session_id == session_id,
+                Vote.user_id == user_id
+            ).first()
+            
+            if existing_vote:
+                # Update existing vote
+                existing_vote.vote_type = vote_type
+                existing_vote.vote_method = vote_method
+                from datetime import datetime
+                existing_vote.created_at = datetime.utcnow()
+            else:
+                # Create new vote
+                vote = Vote(
+                    session_id=session_id,
+                    user_id=user_id,
+                    vote_type=vote_type,
+                    vote_method=vote_method
+                )
+                session.add(vote)
+            
+            session.commit()
+            return True
+    
+    def get_votes(self, session_id: int) -> list:
+        """Get all votes for a session."""
+        with self.get_session() as session:
+            from database.models import Vote
+            return session.query(Vote).filter(Vote.session_id == session_id).all()
+    
+    def get_participate_votes(self, session_id: int) -> list:
+        """Get all 'participate' votes for a session."""
+        with self.get_session() as session:
+            from database.models import Vote
+            return session.query(Vote).filter(
+                Vote.session_id == session_id,
+                Vote.vote_type == 'participate'
+            ).all()
+    
+    def get_vote_stats(self, session_id: int) -> dict:
+        """Get voting statistics for a session."""
+        with self.get_session() as session:
+            from database.models import Vote
+            
+            total_votes = session.query(Vote).filter(Vote.session_id == session_id).count()
+            participate_votes = session.query(Vote).filter(
+                Vote.session_id == session_id,
+                Vote.vote_type == 'participate'
+            ).count()
+            skip_votes = session.query(Vote).filter(
+                Vote.session_id == session_id,
+                Vote.vote_type == 'skip'
+            ).count()
+            
+            return {
+                'total': total_votes,
+                'participate': participate_votes,
+                'skip': skip_votes
+            }
     
     # Advanced scoring operations
     def calculate_stage_score(self, team_id: int, stage_index: int, base_points: int, 
@@ -1185,7 +1263,7 @@ class DatabaseManager:
                 return False
             
             # Get session and event data to check max stages
-            session_obj = session.query(QuestSession).filter(QuestSession.id == team.session_id).first()
+            session_obj = session.query(Session).filter(Session.id == team.session_id).first()
             event_version = self.get_event_version(session_obj.event_version_id)
             max_stages = len(event_version.snapshot_data['stages'])
             
@@ -1353,7 +1431,7 @@ class DatabaseManager:
         with self.get_session() as session:
             from datetime import datetime
             
-            session_obj = session.query(QuestSession).filter(QuestSession.id == session_id).first()
+            session_obj = session.query(Session).filter(Session.id == session_id).first()
             if not session_obj:
                 return False
             
@@ -1520,7 +1598,7 @@ class DatabaseManager:
         with self.get_session() as session:
             if session_id:
                 # Analytics for specific session
-                session_obj = session.query(QuestSession).filter(QuestSession.id == session_id).first()
+                session_obj = session.query(Session).filter(Session.id == session_id).first()
                 if not session_obj:
                     return {}
                 
@@ -1538,7 +1616,7 @@ class DatabaseManager:
                 }
             else:
                 # Global analytics
-                all_sessions = session.query(QuestSession).all()
+                all_sessions = session.query(Session).all()
                 all_teams = session.query(Team).all()
                 all_attempts = session.query(Attempt).all()
                 
@@ -1559,17 +1637,17 @@ class DatabaseManager:
             # Base filters
             teams_query = session.query(Team)
             attempts_query = session.query(Attempt)
-            sessions_query = session.query(QuestSession)
+            sessions_query = session.query(Session)
             
             if session_id:
                 teams_query = teams_query.filter(Team.session_id == session_id)
                 attempts_query = attempts_query.join(Team).filter(Team.session_id == session_id)
-                sessions_query = sessions_query.filter(QuestSession.id == session_id)
+                sessions_query = sessions_query.filter(Session.id == session_id)
             elif event_id:
                 # Get all sessions for this event
                 event_versions = session.query(EventVersion).filter(EventVersion.event_id == event_id).all()
                 version_ids = [ev.id for ev in event_versions]
-                sessions_query = sessions_query.filter(QuestSession.event_version_id.in_(version_ids))
+                sessions_query = sessions_query.filter(Session.event_version_id.in_(version_ids))
                 session_ids = [s.id for s in sessions_query.all()]
                 teams_query = teams_query.filter(Team.session_id.in_(session_ids))
                 attempts_query = attempts_query.join(Team).filter(Team.session_id.in_(session_ids))
@@ -1792,7 +1870,7 @@ class DatabaseManager:
         """Export comprehensive session data for analysis."""
         with self.get_session() as session:
             # Get session details
-            session_obj = session.query(QuestSession).filter(QuestSession.id == session_id).first()
+            session_obj = session.query(Session).filter(Session.id == session_id).first()
             if not session_obj:
                 return {'error': 'Session not found'}
             
@@ -1899,7 +1977,7 @@ class DatabaseManager:
                 
                 if version_ids:
                     # Get all sessions for these versions
-                    sessions = session.query(QuestSession).filter(QuestSession.event_version_id.in_(version_ids)).all()
+                    sessions = session.query(Session).filter(Session.event_version_id.in_(version_ids)).all()
                     session_ids = [s.id for s in sessions]
                     
                     if session_ids:
@@ -1957,7 +2035,7 @@ class DatabaseManager:
                 version_ids = [ev.id for ev in event_versions]
                 
                 # Get all sessions for these versions
-                sessions = session.query(QuestSession).filter(QuestSession.event_version_id.in_(version_ids)).all()
+                sessions = session.query(Session).filter(Session.event_version_id.in_(version_ids)).all()
                 return sessions
                 
         except Exception as e:

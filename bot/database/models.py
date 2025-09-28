@@ -109,6 +109,7 @@ class Session(Base):
     event_version = relationship("EventVersion", back_populates="sessions")
     teams = relationship("Team", back_populates="session", cascade="all, delete-orphan")
     attempts = relationship("Attempt", back_populates="session")
+    votes = relationship("Vote", back_populates="session", cascade="all, delete-orphan")
 
 class Team(Base):
     """Team model (usually one per group, but can be multiple)."""
@@ -202,6 +203,21 @@ class HintUsage(Base):
     penalty_points = Column(Integer, default=0)
     
     created_at = Column(DateTime, default=datetime.utcnow)
+
+class Vote(Base):
+    """Vote model for quest participation voting."""
+    __tablename__ = 'votes'
+    
+    id = Column(Integer, primary_key=True)
+    session_id = Column(Integer, ForeignKey('sessions.id'), nullable=False)
+    user_id = Column(BigInteger, nullable=False)  # Telegram user ID
+    vote_type = Column(String(20), default='participate')  # participate, skip
+    vote_method = Column(String(20), default='button')  # button, sticker
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    session = relationship("Session", back_populates="votes")
 
 class AuditLog(Base):
     """Audit trail for admin actions."""

@@ -126,6 +126,17 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_confirm_start_callback(update, context, data)
     elif data == 'cancel_event_selection':
         await handle_cancel_event_selection_callback(update, context, data)
+    # Voting callbacks
+    elif data.startswith('vote_participate_'):
+        await handle_vote_participate_callback(update, context, data)
+    elif data.startswith('vote_skip_'):
+        await handle_vote_skip_callback(update, context, data)
+    elif data.startswith('show_votes_'):
+        await handle_show_votes_callback(update, context, data)
+    elif data.startswith('force_start_'):
+        await handle_force_start_callback(update, context, data)
+    elif data.startswith('cancel_quest_'):
+        await handle_cancel_quest_callback(update, context, data)
     elif data.startswith('copy_event_'):
         await handle_copy_event_callback(update, context, data)
     elif data.startswith('delete_event_'):
@@ -2199,70 +2210,71 @@ async def handle_confirm_start_callback(update: Update, context: ContextTypes.DE
             await query.answer("❌ Event not found", show_alert=True)
             return
         
-        # Create session
+        # Create session in 'voting' status
         session = db_manager.create_session_from_event(event_id, chat_id, user_id)
-        
-        # Auto-register all group members
-        try:
-            from handlers.command_handlers import auto_register_group_members
-            member_count = await auto_register_group_members(context.bot, chat_id, session.id)
-        except Exception as e:
-            logger.warning(f"Could not register all group members: {e}")
-            member_count = 0
+        # Set session status to 'voting' instead of 'ready'
+        db_manager.update_session_status(session.id, 'voting')
         
         # Get event details
         event_data = event_version.snapshot_data['event']
         stages = event_version.snapshot_data['stages']
         
-        # Update message to show session started
-        message = f"""🎉 Quest Started!
+        # Get group participants using PlayerService
+        try:
+            from services.player_service import PlayerService
+            
+            estimated_participants, admin_names, total_members = await PlayerService.get_group_participants(
+                context.bot, chat_id
+            )
+            
+            participants_text = f"\n👥 Expected participants: ~{estimated_participants} group members\n"
+            
+        except Exception as e:
+            logger.error(f"Error loading participants: {e}")
+            participants_text = "\n👥 Expected participants: Group members\n"
+        
+        # Update message to show voting phase
+        message = f"""🗳️ Quest Voting Started!
 
 🏛️ {event_data['title']} v{event_version.version}
 📊 Session #{session.id}
-🎯 {len(stages)} challenges
-👥 {member_count} players ready
+🎯 {len(stages)} challenges{participants_text}
+⏰ Vote to participate in this quest!
 
-🚀 Quest is running!"""
+Everyone who wants to play should vote below.
+Only voters will become players when quest starts.
+"""
         
         keyboard = [
-            [InlineKeyboardButton("📊 Session Status", callback_data=f'session_status_{session.id}')],
-            [InlineKeyboardButton("⏸️ Pause Session", callback_data=f'session_pause_{session.id}')],
-            [InlineKeyboardButton("🏁 End Session", callback_data=f'session_end_{session.id}')]
+            [
+                InlineKeyboardButton("🎮 I want to play!", callback_data=f'vote_participate_{session.id}'),
+                InlineKeyboardButton("❌ Skip this quest", callback_data=f'vote_skip_{session.id}')
+            ],
+            [InlineKeyboardButton("📊 See votes", callback_data=f'show_votes_{session.id}')],
+            [InlineKeyboardButton("🚀 Start quest now", callback_data=f'force_start_{session.id}')],
+            [InlineKeyboardButton("🛑 Cancel quest", callback_data=f'cancel_quest_{session.id}')]
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
         
         await query.edit_message_text(message, reply_markup=reply_markup)
         
-        # Start the session and send first stage
-        if stages:
-            # Start the session
-            db_manager.start_session(session.id, chat_id)
-            
-            # Send first stage to all registered members
-            from handlers.command_handlers import send_stage_to_all_members
-            await send_stage_to_all_members(context.bot, session, stages[0])
-            
-            # Send confirmation message
-            await context.bot.send_message(
-                chat_id=chat_id,
-                text=f"📩 First challenge sent to all {member_count} players!\n\nPlayers can now start solving the quest."
-            )
+        # Send additional message with sticker voting instruction
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=f"""💡 Alternative voting methods:
+• Use buttons above ⬆️
+• React with stickers: 👍 = participate, 👎 = skip
+• Or type: "I want to play" / "Skip this quest"
+
+⏰ Voting is open! Admin can start the quest anytime."""
+        )
         
-        # Log the session creation
-        logger.info(f"Started session #{session.id} for event #{event_id} in group {chat_id} by user {user_id}, registered {member_count} members")
+        # Log the voting session creation
+        logger.info(f"Started voting for session #{session.id} for event #{event_id} in group {chat_id} by user {user_id}")
         
     except Exception as e:
-        logger.error(f"Error starting session: {e}")
-        # Try to answer with a simple error message
-        try:
-            await query.answer("❌ Error starting session", show_alert=True)
-        except Exception as answer_error:
-            logger.error(f"Failed to answer callback query: {answer_error}")
-            # If we can't answer the query, try to edit the message
-            try:
-                await query.edit_message_text("❌ Error starting session. Please try again.")
-            except Exception as edit_error:
-                logger.error(f"Failed to edit message: {edit_error}")
+        logger.error(f"Error starting voting session: {e}")
+        await query.answer(f"❌ Error: {str(e)}", show_alert=True)
 
 async def handle_cancel_event_selection_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle cancellation of event selection."""
@@ -4434,3 +4446,290 @@ Error: {str(e)}
 
 Please try again or contact support.
 """)
+
+# VOTING HANDLERS
+async def handle_vote_participate_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle participation vote."""
+    query = update.callback_query
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Extract session ID
+    session_id = int(data.split('_')[-1])
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Check if session exists and is in voting status
+        session = db_manager.get_session_by_id(session_id)
+        if not session or session.status != 'voting':
+            await query.answer("❌ Voting is no longer active", show_alert=True)
+            return
+        
+        # Check if user is admin (admins can't vote)
+        try:
+            chat_member = await context.bot.get_chat_member(chat_id, user_id)
+            if chat_member.status in ['administrator', 'creator']:
+                await query.answer("ℹ️ Admins moderate quests and don't participate as players", show_alert=True)
+                return
+        except Exception:
+            pass  # If we can't check status, allow voting
+        
+        # Add vote
+        db_manager.add_vote(session_id, user_id, 'participate', 'button')
+        
+        # Get vote stats
+        stats = db_manager.get_vote_stats(session_id)
+        
+        await query.answer(f"✅ Your vote to participate has been recorded! ({stats['participate']} total)", show_alert=False)
+        
+        logger.info(f"User {user_id} voted to participate in session {session_id}")
+        
+    except Exception as e:
+        logger.error(f"Error handling participate vote: {e}")
+        await query.answer("❌ Error recording vote", show_alert=True)
+
+async def handle_vote_skip_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle skip vote."""
+    query = update.callback_query
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Extract session ID
+    session_id = int(data.split('_')[-1])
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Check if session exists and is in voting status
+        session = db_manager.get_session_by_id(session_id)
+        if not session or session.status != 'voting':
+            await query.answer("❌ Voting is no longer active", show_alert=True)
+            return
+        
+        # Add vote
+        db_manager.add_vote(session_id, user_id, 'skip', 'button')
+        
+        # Get vote stats
+        stats = db_manager.get_vote_stats(session_id)
+        
+        await query.answer(f"✅ Your vote to skip has been recorded! ({stats['skip']} skip votes)", show_alert=False)
+        
+        logger.info(f"User {user_id} voted to skip session {session_id}")
+        
+    except Exception as e:
+        logger.error(f"Error handling skip vote: {e}")
+        await query.answer("❌ Error recording vote", show_alert=True)
+
+async def handle_show_votes_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Show current voting statistics."""
+    query = update.callback_query
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Extract session ID
+    session_id = int(data.split('_')[-1])
+    
+    try:
+        from database.db_manager import DatabaseManager
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+        
+        db_manager = DatabaseManager()
+        
+        # Check if session exists
+        session = db_manager.get_session_by_id(session_id)
+        if not session:
+            await query.answer("❌ Session not found", show_alert=True)
+            return
+        
+        # Get vote stats and participants list
+        stats = db_manager.get_vote_stats(session_id)
+        participate_votes = db_manager.get_participate_votes(session_id)
+        
+        # Get event details
+        event_version = db_manager.get_event_version(session.event_version_id)
+        event_data = event_version.snapshot_data['event']
+        
+        # Format participant names (get first names from Telegram if possible)
+        participant_names = []
+        for vote in participate_votes:
+            try:
+                chat_member = await context.bot.get_chat_member(chat_id, vote.user_id)
+                name = chat_member.user.first_name
+                if len(name) > 15:
+                    name = name[:12] + "..."
+                participant_names.append(name)
+            except:
+                participant_names.append(f"User {vote.user_id}")
+        
+        message = f"""📊 Voting Results
+        
+🏛️ Quest: {event_data['title']}
+📊 Session: #{session_id}
+
+🗳️ Votes Summary:
+• 🎮 Want to play: {stats['participate']} players
+• ❌ Skip quest: {stats['skip']} players
+• 📊 Total votes: {stats['total']}
+
+🎮 Players ready to participate:
+{chr(10).join(f"• {name}" for name in participant_names[:10])}
+{f"... and {len(participant_names) - 10} more" if len(participant_names) > 10 else ""}"""
+        
+        keyboard = [
+            [
+                InlineKeyboardButton("🎮 I want to play!", callback_data=f'vote_participate_{session_id}'),
+                InlineKeyboardButton("❌ Skip this quest", callback_data=f'vote_skip_{session_id}')
+            ],
+            [InlineKeyboardButton("🔄 Refresh", callback_data=f'show_votes_{session_id}')],
+            [InlineKeyboardButton("🚀 Start quest now", callback_data=f'force_start_{session_id}')],
+            [InlineKeyboardButton("🛑 Cancel quest", callback_data=f'cancel_quest_{session_id}')]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        
+        await query.edit_message_text(message, reply_markup=reply_markup)
+        
+    except Exception as e:
+        logger.error(f"Error showing votes: {e}")
+        await query.answer("❌ Error loading vote data", show_alert=True)
+
+async def handle_force_start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle admin force start of quest."""
+    query = update.callback_query
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Extract session ID
+    session_id = int(data.split('_')[-1])
+    
+    try:
+        # Check if user is admin
+        chat_member = await context.bot.get_chat_member(chat_id, user_id)
+        if chat_member.status not in ['administrator', 'creator']:
+            await query.answer("❌ Only admins can force start the quest", show_alert=True)
+            return
+    except Exception:
+        await query.answer("❌ Admin permission check failed", show_alert=True)
+        return
+    
+    try:
+        from database.db_manager import DatabaseManager
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+        
+        db_manager = DatabaseManager()
+        
+        # Check if session exists and is in voting status
+        session = db_manager.get_session_by_id(session_id)
+        if not session or session.status != 'voting':
+            await query.answer("❌ Session is not in voting mode", show_alert=True)
+            return
+        
+        # Get participants (only those who voted to participate)
+        participate_votes = db_manager.get_participate_votes(session_id)
+        participant_count = len(participate_votes)
+        
+        if participant_count == 0:
+            await query.answer("❌ No participants yet! Wait for votes or cancel the quest.", show_alert=True)
+            return
+        
+        # Create a single team with all participants
+        team = db_manager.create_team(session_id, "Quest Team", user_id)
+        
+        # Add all participants to the team
+        for vote in participate_votes:
+            db_manager.join_team(team.id, vote.user_id)
+        
+        # Start the session
+        db_manager.update_session_status(session_id, 'running')
+        
+        # Get event details
+        event_version = db_manager.get_event_version(session.event_version_id)
+        event_data = event_version.snapshot_data['event']
+        stages = event_version.snapshot_data['stages']
+        
+        # Update message
+        message = f"""🎉 Quest Started!
+
+🏛️ {event_data['title']} v{event_version.version}
+📊 Session #{session_id}
+🎯 {len(stages)} challenges
+👥 {participant_count} players ready
+
+🚀 Quest is running!"""
+        
+        keyboard = [
+            [InlineKeyboardButton("📊 Session Status", callback_data=f'session_status_{session_id}')],
+            [InlineKeyboardButton("⏸️ Pause Session", callback_data=f'session_pause_{session_id}')],
+            [InlineKeyboardButton("🏁 End Session", callback_data=f'session_end_{session_id}')]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        
+        await query.edit_message_text(message, reply_markup=reply_markup)
+        
+        # Send first stage to the team
+        if stages:
+            from handlers.command_handlers import send_stage_to_team
+            await send_stage_to_team(context.bot, session, team, stages[0])
+            
+            # Send confirmation message
+            await context.bot.send_message(
+                chat_id=chat_id,
+                text=f"📩 First challenge sent to {participant_count} players!\n\nPlayers can now start solving the quest."
+            )
+        
+        logger.info(f"Admin {user_id} force started session #{session_id} with {participant_count} participants")
+        
+    except Exception as e:
+        logger.error(f"Error force starting session: {e}")
+        await query.answer(f"❌ Error: {str(e)}", show_alert=True)
+
+async def handle_cancel_quest_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle admin quest cancellation."""
+    query = update.callback_query
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Extract session ID
+    session_id = int(data.split('_')[-1])
+    
+    try:
+        # Check if user is admin
+        chat_member = await context.bot.get_chat_member(chat_id, user_id)
+        if chat_member.status not in ['administrator', 'creator']:
+            await query.answer("❌ Only admins can cancel the quest", show_alert=True)
+            return
+    except Exception:
+        await query.answer("❌ Admin permission check failed", show_alert=True)
+        return
+    
+    try:
+        from database.db_manager import DatabaseManager
+        
+        db_manager = DatabaseManager()
+        
+        # Check if session exists
+        session = db_manager.get_session_by_id(session_id)
+        if not session:
+            await query.answer("❌ Session not found", show_alert=True)
+            return
+        
+        # Update session status to aborted
+        db_manager.update_session_status(session_id, 'aborted')
+        
+        # Update message
+        message = f"""🛑 Quest Cancelled
+        
+The quest voting has been cancelled by an admin.
+Session #{session_id} has been aborted.
+
+You can start a new quest anytime with /event start"""
+        
+        await query.edit_message_text(message)
+        
+        logger.info(f"Admin {user_id} cancelled quest session #{session_id}")
+        
+    except Exception as e:
+        logger.error(f"Error cancelling quest: {e}")
+        await query.answer(f"❌ Error: {str(e)}", show_alert=True)

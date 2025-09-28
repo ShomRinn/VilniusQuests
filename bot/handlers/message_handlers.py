@@ -48,6 +48,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
     
     # Check if this is a quest answer in a group
     if update.effective_chat.type != 'private':
+        # First check if this is a voting message
+        await handle_voting_text(update, context, text)
+        # Then check for quest answers
         await handle_quest_answer(update, context, text)
         return
     
@@ -1980,3 +1983,138 @@ async def show_import_preview(update: Update, context: ContextTypes.DEFAULT_TYPE
     reply_markup = InlineKeyboardMarkup(keyboard)
     
     await update.message.reply_text(preview_message, reply_markup=reply_markup)
+
+# ============================================================================
+# VOTING MESSAGE HANDLERS
+# ============================================================================
+
+async def handle_voting_text(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str) -> None:
+    """Handle text-based voting messages."""
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Check for voting keywords
+    text_lower = text.lower().strip()
+    voting_keywords = {
+        'participate': ['i want to play', 'want to play', 'count me in', 'i\'m in', 'im in', 'participate', 'join', 'play'],
+        'skip': ['skip', 'skip this quest', 'not interested', 'pass', 'i don\'t want to play', 'dont want to play']
+    }
+    
+    vote_type = None
+    for vtype, keywords in voting_keywords.items():
+        if any(keyword in text_lower for keyword in keywords):
+            vote_type = vtype
+            break
+    
+    if not vote_type:
+        return  # Not a voting message
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Check if there's an active voting session
+        session = db_manager.get_session_by_chat(chat_id)
+        if not session or session.status != 'voting':
+            return  # No active voting
+        
+        # Check if user is admin (admins can't vote)
+        try:
+            chat_member = await context.bot.get_chat_member(chat_id, user_id)
+            if chat_member.status in ['administrator', 'creator']:
+                return  # Admins don't participate
+        except Exception:
+            pass
+        
+        # Add vote
+        db_manager.add_vote(session.id, user_id, vote_type, 'text')
+        
+        # Get vote stats
+        stats = db_manager.get_vote_stats(session.id)
+        
+        # Reply with confirmation
+        if vote_type == 'participate':
+            await update.message.reply_text(
+                f"✅ Your vote to participate has been recorded! ({stats['participate']} total players ready)"
+            )
+        else:
+            await update.message.reply_text(
+                f"✅ Your vote to skip has been recorded! ({stats['skip']} skipping)"
+            )
+        
+        logger.info(f"User {user_id} voted '{vote_type}' via text in session {session.id}")
+        
+    except Exception as e:
+        logger.error(f"Error handling text voting: {e}")
+
+async def handle_sticker_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle sticker messages for voting."""
+    user_id = update.effective_user.id
+    chat_id = update.effective_chat.id
+    
+    # Only process stickers in group chats
+    if update.effective_chat.type == 'private':
+        return
+    
+    sticker = update.message.sticker
+    if not sticker:
+        return
+    
+    # Map common sticker emojis to vote types
+    sticker_emoji = sticker.emoji
+    vote_mapping = {
+        '👍': 'participate',
+        '✅': 'participate', 
+        '🎮': 'participate',
+        '🙋': 'participate',
+        '🎯': 'participate',
+        '👎': 'skip',
+        '❌': 'skip',
+        '🚫': 'skip',
+        '🙅': 'skip'
+    }
+    
+    vote_type = vote_mapping.get(sticker_emoji)
+    if not vote_type:
+        return  # Not a voting sticker
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Check if there's an active voting session
+        session = db_manager.get_session_by_chat(chat_id)
+        if not session or session.status != 'voting':
+            return  # No active voting
+        
+        # Check if user is admin (admins can't vote)
+        try:
+            chat_member = await context.bot.get_chat_member(chat_id, user_id)
+            if chat_member.status in ['administrator', 'creator']:
+                return  # Admins don't participate
+        except Exception:
+            pass
+        
+        # Add vote
+        db_manager.add_vote(session.id, user_id, vote_type, 'sticker')
+        
+        # Get vote stats
+        stats = db_manager.get_vote_stats(session.id)
+        
+        # React to the sticker with a confirmation emoji
+        try:
+            if vote_type == 'participate':
+                await update.message.react('✅')
+            else:
+                await update.message.react('❌')
+        except Exception:
+            # Fallback: send text reply if reaction fails
+            if vote_type == 'participate':
+                await update.message.reply_text(f"✅ Vote recorded! ({stats['participate']} ready)")
+            else:
+                await update.message.reply_text(f"❌ Vote recorded! ({stats['skip']} skipping)")
+        
+        logger.info(f"User {user_id} voted '{vote_type}' via {sticker_emoji} sticker in session {session.id}")
+        
+    except Exception as e:
+        logger.error(f"Error handling sticker voting: {e}")
