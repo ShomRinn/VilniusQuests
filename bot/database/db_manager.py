@@ -905,10 +905,11 @@ class DatabaseManager:
                 return False
             
             # Check if user is already in a team for this session
+            from sqlalchemy import text
             existing_membership = session.query(Team).filter(
                 Team.session_id == team.session_id,
-                Team.members.any(user_id)  # This assumes members is a JSON array
-            ).first()
+                text("teams.members::jsonb ? :user_id")
+            ).params(user_id=str(user_id)).first()
             
             if existing_membership:
                 return False
@@ -926,10 +927,11 @@ class DatabaseManager:
     def get_user_team(self, session_id: int, user_id: int) -> 'Team':
         """Get the team a user belongs to in a session."""
         with self.get_session() as session:
+            from sqlalchemy import text
             return session.query(Team).filter(
                 Team.session_id == session_id,
-                Team.members.any(user_id)
-            ).first()
+                text("teams.members::jsonb ? :user_id")
+            ).params(user_id=str(user_id)).first()
     
     def get_teams(self, session_id: int) -> list:
         """Get all teams in a session."""
@@ -1194,8 +1196,8 @@ class DatabaseManager:
             
             # Calculate average time per stage
             stage_times = []
-            if team.metadata:
-                for key, timer_data in team.metadata.items():
+            if team.team_metadata:
+                for key, timer_data in team.team_metadata.items():
                     if key.startswith('stage_') and key.endswith('_timer'):
                         start_time = datetime.fromisoformat(timer_data['stage_start_time'])
                         # Find corresponding correct attempt
@@ -1258,12 +1260,37 @@ class DatabaseManager:
         with self.get_session() as session:
             from datetime import datetime
             
+            # Get team to find session_id
+            team = session.query(Team).filter(Team.id == team_id).first()
+            if not team:
+                raise ValueError(f"Team {team_id} not found")
+            
+            # Get the actual stage ID from the event version
+            from bot.database.models import Session, EventVersion
+            session_obj = session.query(Session).filter(Session.id == team.session_id).first()
+            if not session_obj:
+                raise ValueError(f"Session {team.session_id} not found")
+            
+            event_version = session.query(EventVersion).filter(EventVersion.id == session_obj.event_version_id).first()
+            if not event_version:
+                raise ValueError(f"Event version {session_obj.event_version_id} not found")
+            
+            # Get stages from snapshot data
+            stages = event_version.snapshot_data.get('stages', [])
+            if stage_index >= len(stages):
+                raise ValueError(f"Stage index {stage_index} out of range")
+            
+            stage_data = stages[stage_index]
+            actual_stage_id = stage_data.get('id')
+            
             attempt = Attempt(
+                session_id=team.session_id,
                 team_id=team_id,
+                stage_id=actual_stage_id,  # Use actual stage ID from event data
                 stage_index=stage_index,
+                user_id=0,  # We don't track individual users in group quests
                 answer_text=answer,
                 is_correct=is_correct,
-                points_awarded=points_awarded,
                 submitted_at=datetime.utcnow()
             )
             
@@ -1653,9 +1680,9 @@ class DatabaseManager:
                     accuracy = len([a for a in team_attempts if a.is_correct]) / len(team_attempts)
                     team_accuracies.append(accuracy)
                 
-                if team.status == 'completed' and team.metadata:
+                if team.status == 'completed' and team.team_metadata:
                     # Calculate completion time from metadata
-                    timers = [v for k, v in team.metadata.items() if k.startswith('stage_') and k.endswith('_timer')]
+                    timers = [v for k, v in team.team_metadata.items() if k.startswith('stage_') and k.endswith('_timer')]
                     if timers:
                         try:
                             start_time = min(datetime.fromisoformat(t['stage_start_time']) for t in timers)

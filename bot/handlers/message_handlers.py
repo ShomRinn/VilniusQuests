@@ -782,6 +782,23 @@ async def handle_quest_answer(update: Update, context: ContextTypes.DEFAULT_TYPE
     if chat.type == 'private':
         return  # Only handle group messages
     
+    # Only process messages that are replies to stage messages
+    if not update.message.reply_to_message:
+        return  # Not a reply, ignore
+    
+    # Check if the replied message is from the bot
+    if update.message.reply_to_message.from_user.id != context.bot.id:
+        return  # Not replying to bot message
+    
+    # Check if the replied message contains stage content (has an image or contains stage keywords)
+    replied_msg = update.message.reply_to_message
+    if not (replied_msg.photo or 
+            replied_msg.caption and any(keyword in replied_msg.caption.lower() 
+                                      for keyword in ['stage', 'challenge', 'question', '🎯', '📍']) or
+            replied_msg.text and any(keyword in replied_msg.text.lower() 
+                                   for keyword in ['stage', 'challenge', 'question', '🎯', '📍'])):
+        return  # Not a stage message
+    
     # Check if user is banned
     try:
         from database.db_manager import DatabaseManager
@@ -959,7 +976,17 @@ Moving to next stage...
             # Refresh team data
             team = db_manager.get_team(team.id)
             
-            if team.current_stage_index > len(stages):
+            # Check if all teams in session have completed the quest
+            if team.current_stage_index >= len(stages):
+                # This team completed - check if session should be marked as completed
+                all_teams = db_manager.get_teams(session.id)
+                all_completed = all(t.status == 'completed' for t in all_teams)
+                
+                if all_completed:
+                    # Mark session as completed
+                    db_manager.update_session_status(session.id, 'completed')
+            
+            if team.current_stage_index >= len(stages):
                 # Team completed the quest - get final performance stats
                 performance_stats = db_manager.get_team_performance_stats(team.id)
                 
@@ -1013,7 +1040,7 @@ Your team has successfully completed all {len(stages)} stages!
                 scoring_message += f"""
 📈 Team Status:
 • Current Score: {team.total_score} points
-• Stage Progress: {team.current_stage_index - 1}/{len(stages)} completed
+• Stage Progress: {team.current_stage_index}/{len(stages)} completed
 • Performance: {'🔥 On Fire!' if scoring_details.get('streak_bonus', 0) > 0 else '🎯 Steady Progress'}
 
 🚀 Next Challenge Coming Up...

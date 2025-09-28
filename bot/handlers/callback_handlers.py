@@ -2226,11 +2226,11 @@ async def handle_confirm_start_callback(update: Update, context: ContextTypes.DE
                 context.bot, chat_id
             )
             
-            participants_text = f"\n👥 Expected participants: ~{estimated_participants} group members\n"
+            participants_text = f"\n👥 Participants ready: 0 players\n"
             
         except Exception as e:
             logger.error(f"Error loading participants: {e}")
-            participants_text = "\n👥 Expected participants: Group members\n"
+            participants_text = "\n👥 Participants ready: 0 players\n"
         
         # Update message to show voting phase
         message = f"""🗳️ Quest Voting Started!
@@ -2245,10 +2245,7 @@ Only voters will become players when quest starts.
 """
         
         keyboard = [
-            [
-                InlineKeyboardButton("🎮 I want to play!", callback_data=f'vote_participate_{session.id}'),
-                InlineKeyboardButton("❌ Skip this quest", callback_data=f'vote_skip_{session.id}')
-            ],
+            [InlineKeyboardButton("🎮 I want to play!", callback_data=f'vote_participate_{session.id}')],
             [InlineKeyboardButton("📊 See votes", callback_data=f'show_votes_{session.id}')],
             [InlineKeyboardButton("🚀 Start quest now", callback_data=f'force_start_{session.id}')],
             [InlineKeyboardButton("🛑 Cancel quest", callback_data=f'cancel_quest_{session.id}')]
@@ -4423,7 +4420,37 @@ async def handle_vote_participate_callback(update: Update, context: ContextTypes
         # Get vote stats
         stats = db_manager.get_vote_stats(session_id)
         
-        await query.answer(f"✅ Your vote to participate has been recorded! ({stats['participate']} total)", show_alert=False)
+        # Get event details to update the voting message
+        event_version = db_manager.get_event_version(session.event_version_id)
+        event_data = event_version.snapshot_data['event']
+        stages = event_version.snapshot_data['stages']
+        
+        # Update the voting message with current vote count
+        message = f"""🗳️ Quest Voting Started!
+
+🏛️ {event_data['title']} v{event_version.version}
+📊 Session #{session_id}
+🎯 {len(stages)} challenges
+👥 Participants ready: {stats['participate']} players
+
+⏰ Vote to participate in this quest!
+
+Everyone who wants to play should vote below.
+Only voters will become players when quest starts.
+"""
+        
+        keyboard = [
+            [InlineKeyboardButton("🎮 I want to play!", callback_data=f'vote_participate_{session_id}')],
+            [InlineKeyboardButton("📊 See votes", callback_data=f'show_votes_{session_id}')],
+            [InlineKeyboardButton("🚀 Start quest now", callback_data=f'force_start_{session_id}')],
+            [InlineKeyboardButton("🛑 Cancel quest", callback_data=f'cancel_quest_{session_id}')]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        
+        # Update the voting message
+        await query.edit_message_text(message, reply_markup=reply_markup)
+        
+        await query.answer(f"✅ Your vote to participate has been recorded!", show_alert=False)
         
         logger.info(f"User {user_id} voted to participate in session {session_id}")
         
@@ -4516,18 +4543,13 @@ async def handle_show_votes_callback(update: Update, context: ContextTypes.DEFAU
 
 🗳️ Votes Summary:
 • 🎮 Want to play: {stats['participate']} players
-• ❌ Skip quest: {stats['skip']} players
-• 📊 Total votes: {stats['total']}
 
 🎮 Players ready to participate:
 {chr(10).join(f"• {name}" for name in participant_names[:10])}
 {f"... and {len(participant_names) - 10} more" if len(participant_names) > 10 else ""}"""
         
         keyboard = [
-            [
-                InlineKeyboardButton("🎮 I want to play!", callback_data=f'vote_participate_{session_id}'),
-                InlineKeyboardButton("❌ Skip this quest", callback_data=f'vote_skip_{session_id}')
-            ],
+            [InlineKeyboardButton("🎮 I want to play!", callback_data=f'vote_participate_{session_id}')],
             [InlineKeyboardButton("🔄 Refresh", callback_data=f'show_votes_{session_id}')],
             [InlineKeyboardButton("🚀 Start quest now", callback_data=f'force_start_{session_id}')],
             [InlineKeyboardButton("🛑 Cancel quest", callback_data=f'cancel_quest_{session_id}')]
@@ -4620,20 +4642,7 @@ async def handle_force_start_callback(update: Update, context: ContextTypes.DEFA
             from handlers.command_handlers import send_stage_to_team
             await send_stage_to_team(context.bot, session, team, stages[0])
             
-            # Send confirmation message
-            if participant_count > 0:
-                await context.bot.send_message(
-                    chat_id=chat_id,
-                    text=f"📩 First challenge sent to {participant_count} players!\n\nPlayers can now start solving the quest."
-                )
-            else:
-                await context.bot.send_message(
-                    chat_id=chat_id,
-                    text="""🎯 Quest started with empty session!
-
-No players registered during voting phase.
-📩 First challenge has been posted above for future reference."""
-                )
+            # Send confirmation message only if there are participants
         
         logger.info(f"Admin {user_id} force started session #{session_id} with {participant_count} participants")
         

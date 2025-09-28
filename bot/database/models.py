@@ -146,6 +146,7 @@ class Attempt(Base):
     session_id = Column(Integer, ForeignKey('sessions.id'), nullable=False)
     team_id = Column(Integer, ForeignKey('teams.id'), nullable=False)
     stage_id = Column(Integer, ForeignKey('stages.id'), nullable=False)
+    stage_index = Column(Integer, nullable=False)  # Stage order in quest (0-based)
     user_id = Column(Integer, nullable=False)  # Telegram user ID
     
     # Attempt data
@@ -163,6 +164,7 @@ class Attempt(Base):
     reviewed_by = Column(Integer)  # Admin user ID
     admin_comment = Column(Text)
     
+    submitted_at = Column(DateTime, default=datetime.utcnow)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     

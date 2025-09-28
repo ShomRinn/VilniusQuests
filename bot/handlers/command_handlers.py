@@ -358,7 +358,6 @@ The first challenge will appear below.
         if stages:
             await send_stage_to_all_members(context.bot, session, stages[0])
             await update.message.reply_text(
-                f"📩 First challenge sent to all {member_count} players!\n\n"
                 "Players can now start solving the quest."
             )
     
@@ -1619,17 +1618,11 @@ Simply type your answer in this chat. The bot will automatically check it!
                 caption = image.get('caption', '')
                 
                 if file_id:
-                    # Try to send using Telegram file_id first (faster)
+                    # Send image with full stage content as caption
                     await bot.send_photo(
                         chat_id=session.tg_chat_id,
                         photo=file_id,
-                        caption=caption or f"📸 Stage {stage_data['order_index']}: {stage_data['title']}\n\n{stage_data['narrative'][:100]}{'...' if len(stage_data['narrative']) > 100 else ''}"
-                    )
-                    
-                    # Send the full stage message separately
-                    await bot.send_message(
-                        chat_id=session.tg_chat_id,
-                        text=stage_message,
+                        caption=stage_message,
                         reply_markup=reply_markup
                     )
                 else:
