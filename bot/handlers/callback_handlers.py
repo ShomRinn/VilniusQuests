@@ -636,7 +636,7 @@ async def handle_add_stage_callback(update: Update, context: ContextTypes.DEFAUL
 
 Let's create your stage step by step!
 
-Step 1/6: Stage Title
+Step 1/9: Stage Title
 Enter a short, descriptive title for this stage:
 (e.g., "Find the Cathedral", "Uzupis Mystery")
 """
@@ -1182,8 +1182,8 @@ async def handle_leaderboard_callback(update: Update, context: ContextTypes.DEFA
                 session_id = int(parts[1]) if parts[1] != '0' else None
             else:
                 # Full format: leaderboard_<category>_<session_id>
-                category = parts[1] if len(parts) > 1 else 'score'
-                session_id = int(parts[2]) if len(parts) > 2 and parts[2] != '0' else None
+        category = parts[1] if len(parts) > 1 else 'score'
+        session_id = int(parts[2]) if len(parts) > 2 and parts[2] != '0' else None
             
             logger.info(f"Leaderboard requested for session_id: {session_id}, category: {category}")
         except (ValueError, IndexError) as e:
@@ -1236,7 +1236,7 @@ Choose a ranking category:
             if query.message.photo:
                 await query.message.reply_text("🏆 No teams found for leaderboard")
             else:
-                await query.edit_message_text("🏆 No teams found for leaderboard")
+            await query.edit_message_text("🏆 No teams found for leaderboard")
             return
         
         # Build simple leaderboard message with timestamp to ensure it's always different
@@ -1269,7 +1269,7 @@ Choose a ranking category:
         # Handle photo messages - send new message instead of editing
         if query.message.photo:
             await query.message.reply_text(leaderboard_message, reply_markup=reply_markup)
-        else:
+            else:
             await query.edit_message_text(leaderboard_message, reply_markup=reply_markup)
         
     except Exception as e:
@@ -2508,8 +2508,8 @@ Only voters will become players when quest starts.
         await query.edit_message_text(message, reply_markup=reply_markup)
         
         # Send additional message with sticker voting instruction
-        await context.bot.send_message(
-            chat_id=chat_id,
+            await context.bot.send_message(
+                chat_id=chat_id,
             text=f"""💡 Alternative voting methods:
 • Use buttons above ⬆️
 • React with stickers: 👍 = participate, 👎 = skip
