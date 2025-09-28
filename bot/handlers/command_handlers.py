@@ -130,11 +130,9 @@ async def auto_register_group_members(bot, chat_id: int, session_id: int) -> int
         
         # Create ONE team for the entire group
         logger.info(f"Creating single team for session {session_id} in chat {chat_id}")
-        team = db_manager.create_team(session_id, "Group Team", 0)  # 0 for system-created team
+        team = db_manager.create_team(session_id, chat_id, "Group Team")
         logger.info(f"Created team {team.id} for session {session_id}")
         
-        # Set the team's chat ID to match the group
-        team.tg_chat_id = chat_id
         db_manager.update_team_members(team.id, [])  # Empty members list for now
         
         logger.info(f"Created group team for session {session_id} with ~{estimated_players} estimated players")
@@ -144,8 +142,7 @@ async def auto_register_group_members(bot, chat_id: int, session_id: int) -> int
         logger.error(f"Error creating group team: {e}")
         # Fallback: create team anyway
         try:
-            team = db_manager.create_team(session_id, "Group Team", 0)
-            team.tg_chat_id = chat_id
+            team = db_manager.create_team(session_id, chat_id, "Group Team")
             db_manager.update_team_members(team.id, [])
             logger.info(f"Created fallback team for session {session_id}")
             return 1  # At least 1 player
@@ -1624,14 +1621,14 @@ Simply type your answer in this chat. The bot will automatically check it!
                 if file_id:
                     # Try to send using Telegram file_id first (faster)
                     await bot.send_photo(
-                        chat_id=session.chat_id,
+                        chat_id=session.tg_chat_id,
                         photo=file_id,
                         caption=caption or f"📸 Stage {stage_data['order_index']}: {stage_data['title']}\n\n{stage_data['narrative'][:100]}{'...' if len(stage_data['narrative']) > 100 else ''}"
                     )
                     
                     # Send the full stage message separately
                     await bot.send_message(
-                        chat_id=session.chat_id,
+                        chat_id=session.tg_chat_id,
                         text=stage_message,
                         reply_markup=reply_markup
                     )
@@ -1639,7 +1636,7 @@ Simply type your answer in this chat. The bot will automatically check it!
                     # Fallback: send message without image
                     logger.warning(f"No file_id found for stage image in stage {stage_data['order_index']}")
                     await bot.send_message(
-                        chat_id=session.chat_id,
+                        chat_id=session.tg_chat_id,
                         text=stage_message,
                         reply_markup=reply_markup
                     )
@@ -1648,14 +1645,14 @@ Simply type your answer in this chat. The bot will automatically check it!
                 logger.error(f"Error sending stage image: {e}")
                 # Fallback: send message without image
                 await bot.send_message(
-                    chat_id=session.chat_id,
+                    chat_id=session.tg_chat_id,
                     text=stage_message,
                     reply_markup=reply_markup
                 )
         else:
             # No image, send message normally
             await bot.send_message(
-                chat_id=session.chat_id,
+                chat_id=session.tg_chat_id,
                 text=stage_message,
                 reply_markup=reply_markup
             )
@@ -1672,7 +1669,7 @@ Simply type your answer in this chat. The bot will automatically check it!
                 try:
                     remaining = time_limit * 0.25
                     await bot.send_message(
-                        chat_id=session.chat_id,
+                        chat_id=session.tg_chat_id,
                         text=f"""
 ⏰ Time Warning for {team.name}
 

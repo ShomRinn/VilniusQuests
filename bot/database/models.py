@@ -127,6 +127,9 @@ class Team(Base):
     current_stage_index = Column(Integer, default=0)
     total_score = Column(Integer, default=0)
     
+    # Team metadata for timers, hints, etc.
+    team_metadata = Column(JSON)
+    
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     

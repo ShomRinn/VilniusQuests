@@ -1138,7 +1138,7 @@ Welcome {user.first_name}! You're now part of {target_team.name}.
         else:
             # Create new team
             try:
-                new_team = db_manager.create_team(session.id, team_name, user.id)
+                new_team = db_manager.create_team(session.id, chat.id, team_name)
                 
                 # Add creator to team members
                 db_manager.join_team(new_team.id, user.id)

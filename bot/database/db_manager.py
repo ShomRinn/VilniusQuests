@@ -570,7 +570,7 @@ class DatabaseManager:
             for event_version in event_versions:
                 active_sessions = session.query(Session).filter(
                     Session.event_version_id == event_version.id,
-                    Session.status.in_(['ready', 'running', 'paused'])
+                    Session.status.in_(['running', 'paused', 'voting'])
                 ).count()
                 if active_sessions > 0:
                     return True
@@ -896,36 +896,6 @@ class DatabaseManager:
             session.commit()
             return True
     
-    # Team management operations
-    def create_team(self, session_id: int, name: str, creator_user_id: int) -> 'Team':
-        """Create a new team in a session."""
-        with self.get_session() as session:
-            from datetime import datetime
-            
-            # Check if team name already exists in this session
-            existing = session.query(Team).filter(
-                Team.session_id == session_id,
-                Team.name.ilike(name)
-            ).first()
-            
-            if existing:
-                raise ValueError(f"Team '{name}' already exists in this session")
-            
-            team = Team(
-                session_id=session_id,
-                name=name,
-                creator_user_id=creator_user_id,
-                current_stage_index=1,
-                total_score=0,
-                status='active',
-                created_at=datetime.utcnow()
-            )
-            
-            session.add(team)
-            session.commit()
-            session.refresh(team)
-            
-            return team
     
     def join_team(self, team_id: int, user_id: int) -> bool:
         """Add a user to a team."""
@@ -1119,8 +1089,8 @@ class DatabaseManager:
             if not team:
                 return False
             
-            if not team.metadata:
-                team.metadata = {}
+            if not team.team_metadata:
+                team.team_metadata = {}
             
             timer_data = {
                 'stage_start_time': datetime.utcnow().isoformat(),
@@ -1128,7 +1098,7 @@ class DatabaseManager:
                 'hints_used': 0
             }
             
-            team.metadata[f'stage_{stage_index}_timer'] = timer_data
+            team.team_metadata[f'stage_{stage_index}_timer'] = timer_data
             session.commit()
             return True
     
@@ -1138,11 +1108,11 @@ class DatabaseManager:
             from datetime import datetime
             
             team = session.query(Team).filter(Team.id == team_id).first()
-            if not team or not team.metadata:
+            if not team or not team.team_metadata:
                 return {'active': False}
             
             timer_key = f'stage_{stage_index}_timer'
-            timer_data = team.metadata.get(timer_key)
+            timer_data = team.team_metadata.get(timer_key)
             
             if not timer_data:
                 return {'active': False}
@@ -1996,26 +1966,31 @@ class DatabaseManager:
                         for score in scores:
                             session.delete(score)
                         
-                        # 4. Delete teams
+                        # 4. Delete votes
+                        votes = session.query(Vote).filter(Vote.session_id.in_(session_ids)).all()
+                        for vote in votes:
+                            session.delete(vote)
+                        
+                        # 5. Delete teams
                         teams = session.query(Team).filter(Team.session_id.in_(session_ids)).all()
                         for team in teams:
                             session.delete(team)
                     
-                    # 5. Delete sessions
+                    # 6. Delete sessions
                     for sess in sessions:
                         session.delete(sess)
                 
-                # 6. Delete event versions
+                # 7. Delete event versions
                 event_versions = session.query(EventVersion).filter(EventVersion.event_id == event_id).all()
                 for version in event_versions:
                     session.delete(version)
                 
-                # 7. Delete stages
+                # 8. Delete stages
                 stages = session.query(Stage).filter(Stage.event_id == event_id).all()
                 for stage in stages:
                     session.delete(stage)
                 
-                # 8. Finally delete the event
+                # 9. Finally delete the event
                 session.delete(event)
                 
                 session.commit()

@@ -596,7 +596,6 @@ Groups can start playing immediately with the Quest ID above.
 """
         
         keyboard = [
-            [InlineKeyboardButton("🎮 Create Session", callback_data=f'create_session_{event_id}')],
             [InlineKeyboardButton("👁️ View Event", callback_data=f'list_stages_{event_id}')],
             [InlineKeyboardButton("📋 My Events", callback_data='list_events')]
         ]
@@ -2354,66 +2353,6 @@ The copied event is now in your events list.
     except Exception as e:
         await query.answer(f"❌ Error copying event: {str(e)}", show_alert=True)
         logger.error(f"Error copying event {event_id}: {e}")
-
-async def handle_delete_event_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
-    """Handle deleting an event."""
-    query = update.callback_query
-    user_id = update.effective_user.id
-    
-    # Extract event_id from callback data
-    event_id = int(data.split('_')[-1])
-    
-    try:
-        from database.db_manager import DatabaseManager
-        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-        
-        db_manager = DatabaseManager()
-        
-        # Get event
-        event = db_manager.get_event(event_id)
-        if not event:
-            await query.answer("❌ Event not found", show_alert=True)
-            return
-        
-        # Check permissions
-        if event.creator_id != user_id:
-            await query.answer("❌ You don't have permission to delete this event", show_alert=True)
-            return
-        
-        # Check for active sessions
-        if db_manager.has_active_sessions(event_id):
-            await query.answer("❌ Cannot delete event with active sessions", show_alert=True)
-            return
-        
-        # Show confirmation dialog
-        confirmation_message = f"""
-⚠️ Delete Event Confirmation
-
-Are you sure you want to delete this event?
-
-📋 Event Details:
-• ID: #{event.id}
-• Title: {event.title}
-• Status: {event.status.title()}
-• Stages: {len(db_manager.get_stages(event_id))}
-
-⚠️ This action cannot be undone!
-All event data and stages will be permanently deleted.
-"""
-        
-        keyboard = [
-            [
-                InlineKeyboardButton("✅ Yes, Delete", callback_data=f'confirm_delete_{event_id}'),
-                InlineKeyboardButton("❌ Cancel", callback_data=f'event_edit_{event_id}')
-            ]
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        
-        await query.edit_message_text(confirmation_message, reply_markup=reply_markup)
-        
-    except Exception as e:
-        await query.answer(f"❌ Error: {str(e)}", show_alert=True)
-        logger.error(f"Error preparing to delete event {event_id}: {e}")
 
 async def handle_session_quick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle session quick start callback."""
@@ -4451,6 +4390,8 @@ Please try again or contact support.
 async def handle_vote_participate_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle participation vote."""
     query = update.callback_query
+    await query.answer()
+    
     user_id = update.effective_user.id
     chat_id = update.effective_chat.id
     
@@ -4493,6 +4434,8 @@ async def handle_vote_participate_callback(update: Update, context: ContextTypes
 async def handle_vote_skip_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle skip vote."""
     query = update.callback_query
+    await query.answer()
+    
     user_id = update.effective_user.id
     chat_id = update.effective_chat.id
     
@@ -4526,6 +4469,8 @@ async def handle_vote_skip_callback(update: Update, context: ContextTypes.DEFAUL
 async def handle_show_votes_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Show current voting statistics."""
     query = update.callback_query
+    await query.answer()
+    
     user_id = update.effective_user.id
     chat_id = update.effective_chat.id
     
@@ -4598,9 +4543,11 @@ async def handle_show_votes_callback(update: Update, context: ContextTypes.DEFAU
 async def handle_force_start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle admin force start of quest."""
     query = update.callback_query
+    await query.answer()
+    
     user_id = update.effective_user.id
     chat_id = update.effective_chat.id
-    
+
     # Extract session ID
     session_id = int(data.split('_')[-1])
     
@@ -4631,11 +4578,11 @@ async def handle_force_start_callback(update: Update, context: ContextTypes.DEFA
         participant_count = len(participate_votes)
         
         if participant_count == 0:
-            await query.answer("❌ No participants yet! Wait for votes or cancel the quest.", show_alert=True)
-            return
+            # Allow starting with 0 participants but warn admin
+            await query.answer("⚠️ Starting quest with 0 participants (empty session)", show_alert=True)
         
         # Create a single team with all participants
-        team = db_manager.create_team(session_id, "Quest Team", user_id)
+        team = db_manager.create_team(session_id, chat_id, "Quest Team")
         
         # Add all participants to the team
         for vote in participate_votes:
@@ -4674,10 +4621,19 @@ async def handle_force_start_callback(update: Update, context: ContextTypes.DEFA
             await send_stage_to_team(context.bot, session, team, stages[0])
             
             # Send confirmation message
-            await context.bot.send_message(
-                chat_id=chat_id,
-                text=f"📩 First challenge sent to {participant_count} players!\n\nPlayers can now start solving the quest."
-            )
+            if participant_count > 0:
+                await context.bot.send_message(
+                    chat_id=chat_id,
+                    text=f"📩 First challenge sent to {participant_count} players!\n\nPlayers can now start solving the quest."
+                )
+            else:
+                await context.bot.send_message(
+                    chat_id=chat_id,
+                    text="""🎯 Quest started with empty session!
+
+No players registered during voting phase.
+📩 First challenge has been posted above for future reference."""
+                )
         
         logger.info(f"Admin {user_id} force started session #{session_id} with {participant_count} participants")
         
@@ -4688,6 +4644,8 @@ async def handle_force_start_callback(update: Update, context: ContextTypes.DEFA
 async def handle_cancel_quest_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle admin quest cancellation."""
     query = update.callback_query
+    await query.answer()
+    
     user_id = update.effective_user.id
     chat_id = update.effective_chat.id
     
