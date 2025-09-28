@@ -126,6 +126,7 @@ class Team(Base):
     # Current progress
     current_stage_index = Column(Integer, default=0)
     total_score = Column(Integer, default=0)
+    status = Column(String(20), default='active')  # active, completed, paused
     
     # Team metadata for timers, hints, etc.
     team_metadata = Column(JSON)

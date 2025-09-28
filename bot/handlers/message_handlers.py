@@ -21,30 +21,32 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
     logger.info(f"📝 Text message received: '{text}' from user {update.effective_user.id} in {update.effective_chat.type}")
     logger.info(f"🔍 User data: creating_event={user_data.get('creating_event')}, creating_stage={user_data.get('creating_stage')}, stage_step={user_data.get('stage_step')}")
     
-    # Check if user is creating an event
-    if user_data.get('creating_event'):
-        await handle_event_creation_step(update, context, text)
-        return
-    
-    # Check if user is creating a stage
-    if user_data.get('creating_stage'):
-        await handle_stage_creation_step(update, context, text)
-        return
-    
-    # Check if user is editing an event
-    if user_data.get('editing_event'):
-        await handle_event_editing_step(update, context, text)
-        return
-    
-    # Check if user is editing a stage field
-    if user_data.get('editing_field'):
-        await handle_field_editing_step(update, context, text)
-        return
-    
-    # Check if user is importing a quest
-    if user_data.get('importing_quest'):
-        await handle_import_text_step(update, context, text)
-        return
+    # Only handle admin workflows in private chats
+    if update.effective_chat.type == 'private':
+        # Check if user is creating an event
+        if user_data.get('creating_event'):
+            await handle_event_creation_step(update, context, text)
+            return
+        
+        # Check if user is creating a stage
+        if user_data.get('creating_stage'):
+            await handle_stage_creation_step(update, context, text)
+            return
+        
+        # Check if user is editing an event
+        if user_data.get('editing_event'):
+            await handle_event_editing_step(update, context, text)
+            return
+        
+        # Check if user is editing a stage field
+        if user_data.get('editing_field'):
+            await handle_field_editing_step(update, context, text)
+            return
+        
+        # Check if user is importing a quest
+        if user_data.get('importing_quest'):
+            await handle_import_text_step(update, context, text)
+            return
     
     # Check if this is a quest answer in a group
     if update.effective_chat.type != 'private':

@@ -1239,12 +1239,13 @@ class DatabaseManager:
             event_version = self.get_event_version(session_obj.event_version_id)
             max_stages = len(event_version.snapshot_data['stages'])
             
+            # Increment stage index first
+            team.current_stage_index += 1
+            
             if team.current_stage_index >= max_stages:
                 # Team has completed all stages
                 team.status = 'completed'
             else:
-                team.current_stage_index += 1
-                
                 # Start timer for next stage if there is one
                 if team.current_stage_index <= max_stages:
                     next_stage = event_version.snapshot_data['stages'][team.current_stage_index - 1]
@@ -1806,41 +1807,68 @@ class DatabaseManager:
             leaderboard_data = []
             
             for team in teams:
-                attempts = session.query(Attempt).filter(Attempt.team_id == team.id).all()
-                hint_usages = session.query(HintUsage).filter(HintUsage.team_id == team.id).all()
-                
-                team_data = {
-                    'team_id': team.id,
-                    'team_name': team.name,
-                    'session_id': team.session_id,
-                    'total_score': team.total_score,
-                    'current_stage': team.current_stage_index,
-                    'status': team.status,
-                    'members_count': len(team.members) if team.members else 1,
-                    'total_attempts': len(attempts),
-                    'correct_attempts': len([a for a in attempts if a.is_correct]),
-                    'accuracy': len([a for a in attempts if a.is_correct]) / len(attempts) if attempts else 0,
-                    'hints_used': len(hint_usages),
-                    'created_at': team.created_at
-                }
-                
-                # Calculate completion time for completed teams
-                if team.status == 'completed' and attempts:
-                    completion_time = (max(a.submitted_at for a in attempts) - team.created_at).total_seconds() / 60
-                    team_data['completion_time'] = completion_time
-                else:
-                    team_data['completion_time'] = None
-                
-                # Calculate current streak
-                current_streak = 0
-                for attempt in reversed(attempts):
-                    if attempt.is_correct:
-                        current_streak += 1
+                try:
+                    attempts = session.query(Attempt).filter(Attempt.team_id == team.id).all()
+                    hint_usages = session.query(HintUsage).filter(HintUsage.team_id == team.id).all()
+                    
+                    team_data = {
+                        'team_id': team.id,
+                        'team_name': team.name or f"Team {team.id}",  # Fallback for None names
+                        'session_id': team.session_id,
+                        'total_score': team.total_score or 0,  # Fallback for None scores
+                        'current_stage': team.current_stage_index or 0,
+                        'status': team.status or 'active',
+                        'members_count': len(team.members) if team.members else 1,
+                        'total_attempts': len(attempts),
+                        'correct_attempts': len([a for a in attempts if a.is_correct]),
+                        'accuracy': len([a for a in attempts if a.is_correct]) / len(attempts) if attempts else 0,
+                        'hints_used': len(hint_usages),
+                        'created_at': team.created_at
+                    }
+                    
+                    # Calculate completion time for completed teams
+                    if team.status == 'completed' and attempts:
+                        try:
+                            from datetime import timezone
+                            # Filter out attempts with None submitted_at
+                            valid_attempts = [a for a in attempts if a.submitted_at is not None]
+                            
+                            if valid_attempts:
+                                max_submitted = max(a.submitted_at for a in valid_attempts)
+                                
+                                # Ensure both datetimes are timezone-aware for comparison
+                                if max_submitted.tzinfo is None:
+                                    max_submitted = max_submitted.replace(tzinfo=timezone.utc)
+                                if team.created_at.tzinfo is None:
+                                    team_created = team.created_at.replace(tzinfo=timezone.utc)
+                                else:
+                                    team_created = team.created_at
+                                
+                                completion_time = (max_submitted - team_created).total_seconds() / 60
+                                team_data['completion_time'] = completion_time
+                            else:
+                                team_data['completion_time'] = None
+                        except Exception as e:
+                            logger.warning(f"Error calculating completion time for team {team.id}: {e}")
+                            team_data['completion_time'] = None
                     else:
-                        break
-                team_data['current_streak'] = current_streak
+                        team_data['completion_time'] = None
                 
-                leaderboard_data.append(team_data)
+                    # Calculate current streak
+                    current_streak = 0
+                    for attempt in reversed(attempts):
+                        if attempt.is_correct:
+                            current_streak += 1
+                        else:
+                            break
+                    team_data['current_streak'] = current_streak
+                    
+                    leaderboard_data.append(team_data)
+                    
+                except Exception as e:
+                    logger.warning(f"Error processing team {team.id} for leaderboard: {e}")
+                    # Continue with next team instead of failing completely
+                    continue
             
             # Sort based on category
             if category == 'score':

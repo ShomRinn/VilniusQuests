@@ -59,6 +59,8 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_analytics_callback(update, context, data)
     elif data.startswith('leaderboard_'):
         await handle_leaderboard_callback(update, context, data)
+    elif data.startswith('team_progress_'):
+        await handle_team_progress_callback(update, context, data)
     elif data == 'export_quest_menu':
         await handle_export_quest_menu_callback(update, context)
     elif data.startswith('export_quest_button_'):
@@ -894,7 +896,9 @@ async def handle_session_status_callback(update: Update, context: ContextTypes.D
         
         # Build keyboard based on user permissions
         keyboard = [
-            [InlineKeyboardButton("🔄 Refresh", callback_data=f'session_status_{session_id}')]
+            [InlineKeyboardButton("🔄 Refresh", callback_data=f'session_status_{session_id}')],
+            [InlineKeyboardButton("🏆 Leaderboard", callback_data=f'leaderboard_score_{session_id}'),
+             InlineKeyboardButton("📊 Team Progress", callback_data=f'team_progress_{session_id}')]
         ]
         
         # Add admin-only buttons for session creator or super admin
@@ -904,7 +908,8 @@ async def handle_session_status_callback(update: Update, context: ContextTypes.D
         heorhi_user_id = 1956170809
         is_admin = user_id == heorhi_user_id or user_id == session_creator_id
         
-        if is_admin:
+        # Only show admin controls if session is still running
+        if is_admin and session.status == 'running':
             keyboard.extend([
                 [InlineKeyboardButton("⏸️ Pause Session", callback_data=f'session_pause_{session_id}')],
                 [InlineKeyboardButton("🏁 End Session", callback_data=f'session_end_{session_id}')]
@@ -1164,10 +1169,27 @@ async def handle_leaderboard_callback(update: Update, context: ContextTypes.DEFA
         from database.db_manager import DatabaseManager
         db_manager = DatabaseManager()
         
-        # Parse callback data: leaderboard_<category>_<session_id>
+        # Parse callback data: leaderboard_<category>_<session_id> or leaderboard_<session_id>
         parts = data.split('_')
-        category = parts[1] if len(parts) > 1 else 'score'
-        session_id = int(parts[2]) if len(parts) > 2 and parts[2] != '0' else None
+        try:
+            if len(parts) == 2:
+                # Simple format: leaderboard_<session_id>
+                category = 'score'
+                session_id = int(parts[1]) if parts[1] != '0' else None
+            else:
+                # Full format: leaderboard_<category>_<session_id>
+                category = parts[1] if len(parts) > 1 else 'score'
+                session_id = int(parts[2]) if len(parts) > 2 and parts[2] != '0' else None
+            
+            logger.info(f"Leaderboard requested for session_id: {session_id}, category: {category}")
+        except (ValueError, IndexError) as e:
+            logger.error(f"Failed to parse leaderboard callback data '{data}': {e}")
+            error_msg = f"❌ Invalid callback data: {data}"
+            if query.message.photo:
+                await query.message.reply_text(error_msg)
+            else:
+                await query.edit_message_text(error_msg)
+            return
         
         # Handle special cases
         if category == 'menu':
@@ -1207,75 +1229,52 @@ Choose a ranking category:
         leaderboard_data = db_manager.get_leaderboard_data(session_id, category, 10)
         
         if not leaderboard_data:
-            await query.edit_message_text("🏆 No teams found for leaderboard")
+            if query.message.photo:
+                await query.message.reply_text("🏆 No teams found for leaderboard")
+            else:
+                await query.edit_message_text("🏆 No teams found for leaderboard")
             return
         
-        # Build leaderboard message
-        category_names = {
-            'score': 'Total Score', 'accuracy': 'Accuracy Rate', 'speed': 'Completion Speed',
-            'streak': 'Current Streak', 'efficiency': 'Efficiency Rating'
-        }
-        
-        category_name = category_names.get(category, 'Score')
+        # Build simple leaderboard message with timestamp to ensure it's always different
+        from datetime import datetime
+        refresh_time = datetime.now().strftime("%H:%M:%S")
         scope_text = f"Session #{session_id}" if session_id else "Global"
         
         leaderboard_message = f"""
-🏆 {category_name} Leaderboard
-📊 Scope: {scope_text}
+🏆 Leaderboard
+📊 {scope_text}
+🕐 Last updated: {refresh_time}
 
 """
         
-        # Add top teams (condensed for callback)
-        for i, team in enumerate(leaderboard_data[:8], 1):
+        # Add teams with just name and points
+        for i, team in enumerate(leaderboard_data, 1):
             position = "🥇" if i == 1 else "🥈" if i == 2 else "🥉" if i == 3 else f"{i}."
-            status_emoji = "✅" if team['status'] == 'completed' else "🎯"
-            
-            if category == 'score':
-                value = f"{team['total_score']} pts"
-            elif category == 'accuracy':
-                value = f"{team['accuracy']:.1%}"
-            elif category == 'speed' and team['completion_time']:
-                value = f"{team['completion_time']:.1f} min"
-            elif category == 'streak':
-                value = f"{team['current_streak']} ✅"
-            elif category == 'efficiency':
-                efficiency = team.get('efficiency_score', team['accuracy'] / max(1, team['hints_used']))
-                value = f"{efficiency:.2f}"
-            else:
-                value = f"{team['total_score']} pts"
-            
-            leaderboard_message += f"{position} {team['team_name']} {status_emoji} - {value}\n"
+            leaderboard_message += f"{position} {team['team_name']} - {team['total_score']} pts\n"
         
-        if len(leaderboard_data) > 8:
-            leaderboard_message += f"\n... and {len(leaderboard_data) - 8} more teams"
+        if not leaderboard_data:
+            leaderboard_message += "No teams found.\n"
         
-        # Add navigation buttons
-        categories = ['score', 'accuracy', 'speed', 'streak', 'efficiency']
-        category_buttons = []
-        
-        for cat in categories:
-            if cat != category:
-                emoji = {"score": "💰", "accuracy": "🎯", "speed": "⚡", "streak": "🔥", "efficiency": "🧠"}
-                category_buttons.append(InlineKeyboardButton(
-                    f"{emoji.get(cat, '📊')} {cat.title()}", 
-                    callback_data=f'leaderboard_{cat}_{session_id or 0}'
-                ))
-        
-        keyboard = []
-        for i in range(0, len(category_buttons), 2):
-            keyboard.append(category_buttons[i:i+2])
-        
-        keyboard.append([
-            InlineKeyboardButton("🔄 Refresh", callback_data=f'leaderboard_refresh_{category}_{session_id or 0}'),
-            InlineKeyboardButton("📊 Analytics", callback_data=f'analytics_refresh_{session_id or 0}')
-        ])
+        # Simple keyboard with just refresh button
+        keyboard = [
+            [InlineKeyboardButton("🔄 Refresh", callback_data=f'leaderboard_{session_id or 0}')]
+        ]
         
         reply_markup = InlineKeyboardMarkup(keyboard)
-        await query.edit_message_text(leaderboard_message, reply_markup=reply_markup)
+        
+        # Handle photo messages - send new message instead of editing
+        if query.message.photo:
+            await query.message.reply_text(leaderboard_message, reply_markup=reply_markup)
+        else:
+            await query.edit_message_text(leaderboard_message, reply_markup=reply_markup)
         
     except Exception as e:
         logger.error(f"Error in leaderboard callback: {e}")
-        await query.edit_message_text("❌ Error loading leaderboard")
+        # Handle photo messages in error case too
+        if query.message.photo:
+            await query.message.reply_text("❌ Error loading leaderboard")
+        else:
+            await query.edit_message_text("❌ Error loading leaderboard")
 
 async def handle_export_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle export-related callback queries."""
@@ -4124,6 +4123,115 @@ async def handle_leaderboard_menu_callback(update: Update, context: ContextTypes
     from .command_handlers import leaderboard_command
     await leaderboard_command(update, context)
 
+async def handle_team_progress_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    """Handle team progress callback queries."""
+    query = update.callback_query
+    await query.answer()
+    
+    try:
+        from database.db_manager import DatabaseManager
+        db_manager = DatabaseManager()
+        
+        # Extract session_id from callback data: team_progress_<session_id>
+        try:
+            session_id = int(data.split('_')[-1])
+            logger.info(f"Team progress requested for session_id: {session_id}")
+        except (ValueError, IndexError) as e:
+            logger.error(f"Failed to parse session_id from callback data '{data}': {e}")
+            error_msg = f"❌ Invalid session ID in callback data: {data}"
+            if query.message.photo:
+                await query.message.reply_text(error_msg)
+            else:
+                await query.edit_message_text(error_msg)
+            return
+        
+        # Get session and teams
+        session = db_manager.get_session_by_id(session_id)
+        if not session:
+            logger.warning(f"Session {session_id} not found in database")
+            error_msg = f"❌ Session #{session_id} not found"
+            if query.message.photo:
+                await query.message.reply_text(error_msg)
+            else:
+                await query.edit_message_text(error_msg)
+            return
+        
+        teams = db_manager.get_teams(session_id)
+        if not teams:
+            if query.message.photo:
+                await query.message.reply_text("❌ No teams found in this session")
+            else:
+                await query.edit_message_text("❌ No teams found in this session")
+            return
+        
+        # Get event data for stage information
+        event_version = db_manager.get_event_version(session.event_version_id)
+        stages = event_version.snapshot_data['stages']
+        total_stages = len(stages)
+        
+        # Build progress message with timestamp to ensure it's always different
+        from datetime import datetime
+        refresh_time = datetime.now().strftime("%H:%M:%S")
+        
+        progress_message = f"""
+📊 Team Progress Report
+🎮 Event: "{event_version.snapshot_data['event']['title']}"
+📊 Session: #{session_id} • {session.status.title()}
+🕐 Last updated: {refresh_time}
+
+👥 Team Details ({len(teams)} teams):
+
+"""
+        
+        # Sort teams by progress (stage index) then by score
+        teams.sort(key=lambda t: (t.current_stage_index, t.total_score), reverse=True)
+        
+        for i, team in enumerate(teams, 1):
+            # Status emoji
+            if team.status == 'completed':
+                status_emoji = "🏆"
+                progress_text = f"COMPLETED ({total_stages}/{total_stages})"
+            elif team.status == 'active':
+                status_emoji = "🎯"
+                progress_text = f"Stage {team.current_stage_index}/{total_stages}"
+            else:
+                status_emoji = "⏸️"
+                progress_text = f"PAUSED ({team.current_stage_index}/{total_stages})"
+            
+            # Get timer info if available
+            timer_status = db_manager.get_stage_timer_status(team.id, team.current_stage_index)
+            timer_text = ""
+            if timer_status.get('active') and timer_status.get('remaining_minutes', 0) > 0:
+                remaining = timer_status['remaining_minutes']
+                timer_text = f" • ⏰ {remaining:.1f}min left"
+            
+            progress_message += f"""
+{i}. {status_emoji} {team.name}
+   📊 {progress_text} • {team.total_score} pts{timer_text}
+"""
+        
+        # Add navigation buttons
+        keyboard = [
+            [InlineKeyboardButton("🔄 Refresh", callback_data=f'team_progress_{session_id}')],
+            [InlineKeyboardButton("🏆 Leaderboard", callback_data=f'leaderboard_score_{session_id}'),
+             InlineKeyboardButton("📊 Session Status", callback_data=f'session_status_{session_id}')]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        
+        # Handle photo messages - send new message instead of editing
+        if query.message.photo:
+            await query.message.reply_text(progress_message, reply_markup=reply_markup)
+        else:
+            await query.edit_message_text(progress_message, reply_markup=reply_markup)
+        
+    except Exception as e:
+        logger.error(f"Error in team progress callback: {e}")
+        # Handle photo messages in error case too
+        if query.message.photo:
+            await query.message.reply_text(f"❌ Error loading team progress: {str(e)}")
+        else:
+            await query.edit_message_text(f"❌ Error loading team progress: {str(e)}")
+
 async def handle_back_to_start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle back to start button."""
     query = update.callback_query
@@ -4629,10 +4737,15 @@ async def handle_force_start_callback(update: Update, context: ContextTypes.DEFA
 🚀 Quest is running!"""
         
         keyboard = [
-            [InlineKeyboardButton("📊 Session Status", callback_data=f'session_status_{session_id}')],
-            [InlineKeyboardButton("⏸️ Pause Session", callback_data=f'session_pause_{session_id}')],
-            [InlineKeyboardButton("🏁 End Session", callback_data=f'session_end_{session_id}')]
+            [InlineKeyboardButton("📊 Session Status", callback_data=f'session_status_{session_id}')]
         ]
+        
+        # Only show admin controls if session is still running
+        if session.status == 'running':
+            keyboard.extend([
+                [InlineKeyboardButton("⏸️ Pause Session", callback_data=f'session_pause_{session_id}')],
+                [InlineKeyboardButton("🏁 End Session", callback_data=f'session_end_{session_id}')]
+            ])
         reply_markup = InlineKeyboardMarkup(keyboard)
         
         await query.edit_message_text(message, reply_markup=reply_markup)

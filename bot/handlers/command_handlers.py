@@ -341,10 +341,15 @@ The first challenge will appear below.
     
     keyboard = [
         [InlineKeyboardButton("📊 Session Status", callback_data=f'session_status_{session.id}')],
-        [InlineKeyboardButton("▶️ Start Quest", callback_data=f'session_start_{session.id}')],
-        [InlineKeyboardButton("⏸️ Pause Session", callback_data=f'session_pause_{session.id}')],
-        [InlineKeyboardButton("🏁 End Session", callback_data=f'session_end_{session.id}')]
+        [InlineKeyboardButton("▶️ Start Quest", callback_data=f'session_start_{session.id}')]
     ]
+    
+    # Only show admin controls if session is still running
+    if session.status == 'running':
+        keyboard.extend([
+            [InlineKeyboardButton("⏸️ Pause Session", callback_data=f'session_pause_{session.id}')],
+            [InlineKeyboardButton("🏁 End Session", callback_data=f'session_end_{session.id}')]
+        ])
     reply_markup = InlineKeyboardMarkup(keyboard)
     
     await update.message.reply_text(message, reply_markup=reply_markup)
@@ -933,10 +938,15 @@ Teams can start joining now. The first stage will begin automatically.
 """
         
         keyboard = [
-            [InlineKeyboardButton("📊 Session Status", callback_data=f'session_status_{session.id}')],
-            [InlineKeyboardButton("⏸️ Pause Session", callback_data=f'session_pause_{session.id}')],
-            [InlineKeyboardButton("🏁 End Session", callback_data=f'session_end_{session.id}')]
+            [InlineKeyboardButton("📊 Session Status", callback_data=f'session_status_{session.id}')]
         ]
+        
+        # Only show admin controls if session is still running
+        if session.status == 'running':
+            keyboard.extend([
+                [InlineKeyboardButton("⏸️ Pause Session", callback_data=f'session_pause_{session.id}')],
+                [InlineKeyboardButton("🏁 End Session", callback_data=f'session_end_{session.id}')]
+            ])
         reply_markup = InlineKeyboardMarkup(keyboard)
         
         await update.message.reply_text(message, reply_markup=reply_markup)
@@ -1599,11 +1609,18 @@ Simply type your answer in this chat. The bot will automatically check it!
 🚀 Timer started! Good luck {team.name}!
 """
         
-        keyboard = [
-            [InlineKeyboardButton("💡 Get Hint", callback_data=f'hint_{team.id}_{stage_data["order_index"]}')],
-            [InlineKeyboardButton("📊 Team Progress", callback_data=f'team_progress_{team.id}')],
+        keyboard = []
+        
+        # Only show hint button if hints are available
+        hints = stage_data.get('hints', [])
+        if hints:
+            keyboard.append([InlineKeyboardButton("💡 Get Hint", callback_data=f'hint_{team.id}_{stage_data["order_index"]}')])
+        
+        # Always show progress and leaderboard buttons
+        keyboard.extend([
+            [InlineKeyboardButton("📊 Team Progress", callback_data=f'team_progress_{session.id}')],
             [InlineKeyboardButton("🏆 Leaderboard", callback_data=f'leaderboard_{session.id}')]
-        ]
+        ])
         reply_markup = InlineKeyboardMarkup(keyboard)
         
         # Send stage image first if available
@@ -1660,6 +1677,18 @@ Simply type your answer in this chat. The bot will automatically check it!
             async def send_warning():
                 await asyncio.sleep(warning_time)
                 try:
+                    # Check if session is still active before sending warning
+                    current_session = db_manager.get_session(session.id)
+                    if not current_session or current_session.status != 'running':
+                        logger.info(f"Session {session.id} no longer active, skipping timer warning")
+                        return
+                    
+                    # Check if team is still active and on the same stage
+                    current_team = db_manager.get_team(team.id)
+                    if not current_team or current_team.status != 'active' or current_team.current_stage_index != stage_index:
+                        logger.info(f"Team {team.id} no longer on stage {stage_index}, skipping timer warning")
+                        return
+                    
                     remaining = time_limit * 0.25
                     await bot.send_message(
                         chat_id=session.tg_chat_id,
