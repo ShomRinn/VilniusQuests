@@ -201,19 +201,29 @@ async def create_event_from_data(update: Update, context: ContextTypes.DEFAULT_T
         # Clear user state
         user_data.clear()
         
-        await update.message.reply_text(success_message, reply_markup=reply_markup)
+        # Handle both message and callback query contexts
+        if update.callback_query:
+            await update.callback_query.edit_message_text(success_message, reply_markup=reply_markup)
+        else:
+            await update.message.reply_text(success_message, reply_markup=reply_markup)
         
     except Exception as e:
-        await update.message.reply_text(f"""
+        error_message = f"""
 ❌ Error Creating Event
 
 There was a problem saving your event to the database.
 Error: {str(e)}
 
 Please try again or contact support.
-""")
+"""
         # Clear user state on error too
         user_data.clear()
+        
+        # Handle both message and callback query contexts
+        if update.callback_query:
+            await update.callback_query.edit_message_text(error_message)
+        else:
+            await update.message.reply_text(error_message)
 
 async def handle_stage_creation_step(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str) -> None:
     """Handle steps in stage creation workflow."""
