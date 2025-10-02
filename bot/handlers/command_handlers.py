@@ -374,11 +374,24 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     user_id = update.effective_user.id
     chat = update.effective_chat
     
-    # Check if this is a private chat and user is not admin
+    # Handle different help content based on chat type
     if chat.type == 'private':
-        # Check admin access properly
-        if not await check_admin_access(update):
-            await update.message.reply_text("""
+        # Private chat - Admin panel help
+        await handle_admin_help(update, context)
+    elif chat.type in ['group', 'supergroup']:
+        # Group chat - Player help
+        await handle_player_help(update, context)
+    else:
+        # Other chat types
+        await update.message.reply_text("❌ This command is only available in private chats or groups.")
+
+async def handle_admin_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle help command in private chat (admin panel)."""
+    user_id = update.effective_user.id
+    
+    # Check admin access properly
+    if not await check_admin_access(update):
+        await update.message.reply_text("""
 🔒 Access Restricted
 
 This bot is for administrators only in private chats.
@@ -390,7 +403,7 @@ This bot is for administrators only in private chats.
 
 Contact administrators for quest access.
 """)
-            return
+        return
     
     # Check if user is admin to show admin commands
     try:
@@ -403,7 +416,7 @@ Contact administrators for quest access.
         admin_role = None
     
     help_text = """
-📖 VilniusQuests Bot Commands
+🏰 VilniusQuests Admin Panel
 
 🎯 Event Management:
 • `/create_event` - Create a new quest event
@@ -422,55 +435,18 @@ Contact administrators for quest access.
 • `/session_start event:<id>` - Start session in group
 • `/session_status` - Check session status
 
-👥 Team Commands (in groups):
-• `join team [name]` - Join or create team
-• `hint` - Request hint for current stage
-• `progress` - View team progress  
-• `leaderboard` - View team rankings
-"""
+🔧 Admin Commands:
+• `/players` - View group participant count
+• `/session_end` - End current session
+• `/ban_player <user_id>` - Ban player from quest
+• `/unban_player <user_id>` - Unban player
 
-    if is_admin:
-        help_text += f"""
-🛡️ Admin Commands ({admin_role}):
-• `/admin` - Main admin control panel
-• `/admin_sessions` - Manage active sessions
-• `/admin_teams` - Team management tools
-• `/admin_users` - User management and bans
-• `/admin_audit` - View audit logs
-• `/admin_analytics` - System analytics
-"""
-        
-        if admin_role in ['admin', 'super_admin']:
-            help_text += """• `/admin_roles` - Role management (admin+ only)
-"""
-
-        # Phase 6: Analytics and data features
-        help_text += """
 📊 Analytics & Data:
-• `/analytics` - Comprehensive analytics dashboard
-• `/leaderboard [category]` - Rankings (score, accuracy, speed, streak, efficiency)
-• `/export session:<id>` - Export session data for analysis
+• `/analytics` - View quest statistics
+• `/export_data` - Export session data
+• `/import_quest` - Import quest from file
+• `/export_quest <id>` - Export quest to file
 
-📁 Import/Export:
-• `/export_quest <event_id>` - Export quest as JSON file
-• `/import_quest` - Import quest from JSON document
-
-📈 Leaderboard Categories:
-• `score` - Total points earned
-• `accuracy` - Percentage of correct answers
-• `speed` - Fastest completion times
-• `streak` - Consecutive correct answers
-• `efficiency` - Accuracy per hint ratio
-
-🎯 Enhanced Features:
-• Real-time performance tracking
-• Advanced scoring with bonuses
-• Progressive hint system
-• Timer-based challenges
-• Comprehensive analytics
-"""
-
-    help_text += """
 💡 Quick Start:
 1. `/create_event` - Create your quest
 2. `/add_stage <event_id>` - Add challenges
@@ -481,6 +457,7 @@ Contact administrators for quest access.
 - Use inline buttons for easier navigation
 - All admin operations work in private chat
 - Group sessions use real team competition
+- Import/export quests for easy sharing
 """
     
     # Add interactive buttons for easier navigation
@@ -496,6 +473,49 @@ Contact administrators for quest access.
     reply_markup = InlineKeyboardMarkup(keyboard)
     
     await update.message.reply_text(help_text, reply_markup=reply_markup)
+
+async def handle_player_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle help command in group chat (player interface)."""
+    help_text = """
+🎮 VilniusQuests Player Guide
+
+🚀 How to Play:
+1. Wait for admin to start a quest with `/start event`
+2. Register to play using the `/join` button or command
+3. Answer challenges directly in this chat
+4. Work together - All group members participate as one team
+5. Get hints using hint buttons when available (after delay)
+
+💬 Available Commands:
+• `/join` - Register to participate in the quest
+• Just type your answers directly in chat!
+• Use `/help` to see this guide again
+
+🎯 Quest Flow:
+• Admin starts quest → Register with button or `/join` → Get the first challenge
+• Answer correctly → Advance to next stage  
+• Get stuck → Wait for hint button to become available
+• Complete all stages → See final results!
+
+🔧 Tips:
+- Answer format matters - Be precise with spelling
+- Work as a team - Discuss answers with group members
+- Read carefully - Clues are often in the story text
+- Be patient - Hints have delays to encourage thinking
+
+⚡ Quick Facts:
+- Registration required - Use `/join` to participate
+- Group-based - Everyone works together
+- Real-time - Instant feedback on answers
+- Scoring - Points for speed and accuracy
+
+❓ Need Help?
+- Ask other group members
+- Wait for hint buttons to appear
+- Contact the quest administrator
+"""
+    
+    await update.message.reply_text(help_text)
 
 async def create_event_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle the /create_event command."""
