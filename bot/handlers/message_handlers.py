@@ -923,58 +923,72 @@ Moving to next stage...
             
             # Auto-advance to next stage
             db_manager.advance_team_stage(team.id)
-            
-            # Send next stage if available
+
+            # Refresh state
             team = db_manager.get_team(team.id)
             event_version = db_manager.get_event_version(session.event_version_id)
             stages = event_version.snapshot_data['stages']
-            
-            if team.current_stage_index <= len(stages):
-                next_stage = stages[team.current_stage_index - 1]
-                from handlers.command_handlers import send_stage_to_team
-                await send_stage_to_team(context.bot, session, team, next_stage)
-            
+
+            if team.current_stage_index >= len(stages):
+                # команда прошла всё — финал
+                performance_stats = db_manager.get_team_performance_stats(team.id)
+                await update.message.reply_text(f"""
+🎉 {team.name} - QUEST COMPLETED!
+
+🏆 Fantastic work {user.first_name}!
+Your team has successfully completed all {len(stages)} stages!
+
+📊 Final Performance:
+• Total Score: {team.total_score} points
+• Accuracy: {performance_stats.get('accuracy_rate', 0):.1%}
+• Best Time: {performance_stats.get('best_time', 0):.1f} min
+• Hints Used: {performance_stats.get('total_hints_used', 0)}
+• Final Streak: {performance_stats.get('current_streak', 0)} ✅
+""")
+                return
+
+            # иначе отправляем следующий этап
+            next_stage = stages[team.current_stage_index]
+            from handlers.command_handlers import send_stage_to_team
+            await send_stage_to_team(context.bot, session, team, next_stage)
             return
-        
-        # Simple scoring - just base points
+
+        # ------------------ SCORING (user answer path) ------------------
         base_points = current_stage.get('base_points', 0)
         points_awarded = 0
         scoring_details = {'final_score': 0, 'speed_bonus': 0, 'streak_bonus': 0, 'hint_penalty': 0}
-        
+
         if is_correct:
             points_awarded = base_points
-            scoring_details = {'final_score': base_points, 'speed_bonus': 0, 'streak_bonus': 0, 'hint_penalty': 0}
-        
+            scoring_details = {
+                'final_score': base_points,
+                'speed_bonus': 0,
+                'streak_bonus': 0,
+                'hint_penalty': 0
+            }
+
         # Record attempt
         attempt = db_manager.record_team_attempt(
-            team.id, 
-            team.current_stage_index, 
-            text, 
-            is_correct, 
+            team.id,
+            team.current_stage_index,
+            text,
+            is_correct,
             points_awarded
         )
-        
+
         if is_correct:
-            # Advance team to next stage
+            # двигаем индекс вперёд
             db_manager.advance_team_stage(team.id)
-            
-            # Refresh team data
             team = db_manager.get_team(team.id)
-            
-            # Check if all teams in session have completed the quest
+
+            # если команда закрыла последний этап — возможно закрываем и всю сессию
             if team.current_stage_index >= len(stages):
-                # This team completed - check if session should be marked as completed
                 all_teams = db_manager.get_teams(session.id)
                 all_completed = all(t.status == 'completed' for t in all_teams)
-                
                 if all_completed:
-                    # Mark session as completed
                     db_manager.update_session_status(session.id, 'completed')
-            
-            if team.current_stage_index >= len(stages):
-                # Team completed the quest - get final performance stats
+
                 performance_stats = db_manager.get_team_performance_stats(team.id)
-                
                 await update.message.reply_text(f"""
 🎉 {team.name} - QUEST COMPLETED!
 
@@ -988,31 +1002,28 @@ Your team has successfully completed all {len(stages)} stages!
 • Hints Used: {performance_stats.get('total_hints_used', 0)}
 • Final Streak: {performance_stats.get('current_streak', 0)} ✅
 
-🎖️ Achievements:
-• Quest Completed ✅
-
 🥇 Check the leaderboard to see your final ranking!
 """)
             else:
-                next_stage = stages[team.current_stage_index - 1]
-                
-                # Simple scoring message
+                # корректно считаем, что завершённый этап = current_stage_index (уже инкрементирован)
+                completed_number = team.current_stage_index  # 1-based номер уже пройденного этапа
+                next_stage = stages[team.current_stage_index]
+
                 scoring_message = f"""
 ✅ Correct Answer!
 
-{team.name}, you've solved Stage {team.current_stage_index + 1}: {current_stage['title']}
+{team.name}, you've solved Stage {completed_number}: {current_stage['title']}
 
 📊 Points earned: {points_awarded} points
 🏆 Total Score: {team.total_score} points
 
-Stage Progress: {team.current_stage_index + 1}/{len(stages)} completed
+Stage Progress: {completed_number}/{len(stages)} completed
 
 🚀 Next Challenge Coming Up...
 """
-                
                 await update.message.reply_text(scoring_message)
-                
-                # Send next stage
+
+                # отправляем следующий этап (без -1!)
                 from handlers.command_handlers import send_stage_to_team
                 await send_stage_to_team(context.bot, session, team, next_stage)
         else:

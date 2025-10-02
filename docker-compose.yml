@@ -26,29 +26,30 @@ services:
 
   # Telegram Bot
   bot:
-    build: .
-    container_name: vilniusquests-bot
-    restart: unless-stopped
-    environment:
-      - BOT_TOKEN=${BOT_TOKEN}
-      - DATABASE_URL=postgresql://vilniusquests_user:${DB_PASSWORD:-secure_password_123}@postgres:5432/vilniusquests
-      - APP_DEBUG=${APP_DEBUG:-false}
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-    volumes:
-      - ./logs:/app/logs
-      - ./.env:/app/.env:ro
-      - uploads_data:/app/uploads
-      - temp_data:/app/temp
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks:
-      - vilniusquests-network
-    healthcheck:
-      test: ["CMD", "python", "-c", "import os; exit(0 if os.getenv('BOT_TOKEN') else 1)"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+   build: .
+   container_name: vilniusquests-bot
+   restart: unless-stopped
+   env_file:
+     - ./env.docker
+   environment:
+     - DATABASE_URL=postgresql://vilniusquests_user:${DB_PASSWORD:-secure_password_123}@postgres:5432/vilniusquests
+     - APP_DEBUG=${APP_DEBUG:-false}
+     - LOG_LEVEL=${LOG_LEVEL:-INFO}
+   volumes:
+     - ./logs:/app/logs
+     - uploads_data:/app/uploads
+     - temp_data:/app/temp
+   depends_on:
+     postgres:
+       condition: service_healthy
+   networks:
+     - vilniusquests-network
+   healthcheck:
+     test: ["CMD", "python", "-c", "import os; exit(0 if os.getenv('BOT_TOKEN') else 1)"]
+     interval: 30s
+     timeout: 10s
+     retries: 3
+
 
   # Redis for caching (optional, for future use)
   redis:

@@ -32,8 +32,8 @@ USER app
 EXPOSE 8000
 
 # Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD python -c "import requests; requests.get('https://api.telegram.org/bot' + open('.env').read().split('BOT_TOKEN=')[1].split('\n')[0] + '/getMe')" || exit 1
+#HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+#    CMD python -c "import requests; requests.get('https://api.telegram.org/bot' + open('.env').read().split('BOT_TOKEN=')[1].split('\n')[0] + '/getMe')" || exit 1
 
 # Run the bot
 CMD ["python", "run_bot.py"]

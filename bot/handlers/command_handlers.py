@@ -24,9 +24,9 @@ async def check_admin_access(update: Update) -> bool:
     
     # Check for hardcoded admin user (Heorhi)
     # TODO: Replace with actual Heorhi's user ID
-    heorhi_user_id = 1956170809  # This should be updated to Heorhi's actual user ID
+    heorhi_user_id = [696161067, 1956170809, 329408542, 144071101]  # This should be updated to Heorhi's actual user ID
     logger.warning(f"🚨 USER TRYING ACCESS: {user.id} (first_name: {user.first_name})")
-    if user.id == heorhi_user_id:
+    if user.id in heorhi_user_id:
         logger.info(f"✅ Hardcoded admin access granted for user {user.id}")
         return True
     

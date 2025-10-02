@@ -4,6 +4,7 @@ Database manager for VilniusQuests bot
 
 import os
 import logging
+import ssl
 from datetime import datetime
 from sqlalchemy import create_engine, func
 from sqlalchemy.orm import sessionmaker, Session
@@ -33,8 +34,13 @@ class DatabaseManager:
                 self.SessionLocal = sessionmaker(bind=self.engine)
             else:
                 # For PostgreSQL, use async engine
+                ctx = ssl.create_default_context(purpose=ssl.Purpose.SERVER_AUTH)
                 async_url = self.database_url.replace('postgresql://', 'postgresql+asyncpg://')
-                self.engine = create_async_engine(async_url, echo=False)
+                self.engine = create_async_engine(
+                   async_url,
+                   echo=False,
+                   connect_args={"ssl": ctx}  # <— ключевая правка
+                )
                 self.SessionLocal = async_sessionmaker(bind=self.engine, class_=AsyncSession)
             
             # Create tables
