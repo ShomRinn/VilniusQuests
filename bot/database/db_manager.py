@@ -122,6 +122,11 @@ class DatabaseManager:
         with self.get_session() as session:
             return session.query(Event).filter(Event.creator_id == creator_id).all()
     
+    def get_all_events_for_admin(self):
+        """Get all events for admin panel (all events created by any admin)."""
+        with self.get_session() as session:
+            return session.query(Event).filter(Event.status != 'archived').order_by(Event.created_at.desc()).all()
+    
     def get_event(self, event_id: int) -> Event:
         """Get event by ID."""
         with self.get_session() as session:

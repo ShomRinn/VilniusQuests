@@ -243,14 +243,14 @@ async def handle_list_events_callback(update: Update, context: ContextTypes.DEFA
         from database.db_manager import DatabaseManager
         db_manager = DatabaseManager()
         
-        # Get user's events
-        events = db_manager.get_events_by_creator(user_id)
+        # Get all events for admin panel (not just user's own events)
+        events = db_manager.get_all_events_for_admin()
         
         if not events:
             events_text = """
-📋 Your Quest Events
+📋 Admin Events Panel
 
-🎯 No events created yet
+🎯 No events available yet
 
 Start building your first Vilnius quest adventure!
 Create engaging stages with puzzles, challenges, and discoveries around the beautiful city of Vilnius.
@@ -261,9 +261,9 @@ Create engaging stages with puzzles, challenges, and discoveries around the beau
             ]
         else:
             events_text = f"""
-📋 Your Quest Events
+📋 Admin Events Panel
 
-🎯 Your Events ({len(events)}):
+🎯 All Events ({len(events)}):
 
 """
             keyboard = []
@@ -276,10 +276,16 @@ Create engaging stages with puzzles, challenges, and discoveries around the beau
                 # Status emoji
                 status_emoji = "🏗️" if event.status == 'draft' else "📤" if event.status == 'published' else "🔒"
                 
+                # Show creator info
+                creator_info = f"👤 Creator: {event.creator_id}"
+                if event.creator_id == user_id:
+                    creator_info = "👤 Creator: You"
+                
                 events_text += f"""
 ID: {event.id} {status_emoji} {event.title} ({event.status.title()})
 *{event.description}*
 📊 {stage_count} stages • Mode: Auto
+{creator_info}
 
 """
                 

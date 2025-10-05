@@ -178,21 +178,19 @@ async def send_stage_to_all_members(bot, session, stage_data):
         # Check for and send stage image first if it exists
         stage_materials = stage_data.get('materials', {})
         if stage_materials and 'images' in stage_materials and stage_materials['images']:
-            # Send the first image
+            # Send the first image as a separate message (no caption to avoid 1024 char limit)
             image_info = stage_materials['images'][0]
             await bot.send_photo(
                 chat_id=session.tg_chat_id,
-                photo=image_info['file_id'],
-                caption=stage_message,
-                parse_mode='Markdown'
+                photo=image_info['file_id']
             )
-        else:
-            # Send text message only
-            await bot.send_message(
-                chat_id=session.tg_chat_id,
-                text=stage_message,
-                parse_mode='Markdown'
-            )
+        
+        # Send stage message as separate text message
+        await bot.send_message(
+            chat_id=session.tg_chat_id,
+            text=stage_message,
+            parse_mode='Markdown'
+        )
             
         logger.info(f"Sent stage {stage_data['order_index']} to group {session.tg_chat_id}")
         
@@ -566,13 +564,14 @@ async def list_events_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         from database.db_manager import DatabaseManager
         db_manager = DatabaseManager()
         
-        events = db_manager.get_events_by_creator(user_id)
+        # Get all events for admin panel (not just user's own events)
+        events = db_manager.get_all_events_for_admin()
         
         if not events:
             events_text = """
-📋 Your Quest Events
+📋 Admin Events Panel
 
-🎯 No events created yet
+🎯 No events available yet
 
 Ready to create your first Vilnius quest?
 
@@ -594,9 +593,9 @@ Getting Started:
             ]
         else:
             events_text = f"""
-📋 Your Quest Events
+📋 Admin Events Panel
 
-🎯 Your Events ({len(events)}):
+🎯 All Events ({len(events)}):
 
 """
             
@@ -610,10 +609,16 @@ Getting Started:
                 # Status emoji
                 status_emoji = "✅" if event.status == 'published' else "🚧"
                 
+                # Show creator info (you can enhance this later with actual user names)
+                creator_info = f"👤 Creator: {event.creator_id}"
+                if event.creator_id == user_id:
+                    creator_info = "👤 Creator: You"
+                
                 events_text += f"""
 ID: {event.id} {status_emoji} {event.title} ({event.status.title()})
    {event.description[:60]}{"..." if len(event.description) > 60 else ""}
    📊 {stage_count} stages • Mode: {event.mode.title()}
+   {creator_info}
 
 """
                 
@@ -1650,49 +1655,33 @@ Simply type your answer in this chat. The bot will automatically check it!
         ])
         reply_markup = InlineKeyboardMarkup(keyboard)
         
-        # Send stage image first if available
+        # Send stage image first if available (as separate message to avoid 1024 char limit)
         materials = stage_data.get('materials', {})
         images = materials.get('images', [])
         
         if images:
             try:
-                # Send the first image with the stage message as caption
+                # Send the first image as a separate message (no caption to avoid 1024 char limit)
                 image = images[0]
                 file_id = image.get('file_id')
-                caption = image.get('caption', '')
                 
                 if file_id:
-                    # Send image with full stage content as caption
                     await bot.send_photo(
                         chat_id=session.tg_chat_id,
-                        photo=file_id,
-                        caption=stage_message,
-                        reply_markup=reply_markup
+                        photo=file_id
                     )
                 else:
-                    # Fallback: send message without image
                     logger.warning(f"No file_id found for stage image in stage {stage_data['order_index']}")
-                    await bot.send_message(
-                        chat_id=session.tg_chat_id,
-                        text=stage_message,
-                        reply_markup=reply_markup
-                    )
                     
             except Exception as e:
                 logger.error(f"Error sending stage image: {e}")
-                # Fallback: send message without image
-                await bot.send_message(
-                    chat_id=session.tg_chat_id,
-                    text=stage_message,
-                    reply_markup=reply_markup
-                )
-        else:
-            # No image, send message normally
-            await bot.send_message(
-                chat_id=session.tg_chat_id,
-                text=stage_message,
-                reply_markup=reply_markup
-            )
+        
+        # Send stage message as separate text message with reply markup
+        await bot.send_message(
+            chat_id=session.tg_chat_id,
+            text=stage_message,
+            reply_markup=reply_markup
+        )
         
         # Send timer warning if there's a time limit
         if time_limit and time_limit <= 30:  # Only for shorter challenges
