@@ -157,11 +157,15 @@ async def send_stage_to_all_members(bot, session, stage_data):
         stage_message = f"""
 🎯 Stage {stage_data['order_index']}: {stage_data['title']}
 
-📝 Challenge:
+📖 Story:
 {stage_data['narrative']}
 
-🎮 Task Type: {stage_data['task_type'].title()}
-🏆 Points: {stage_data.get('points', 10)}
+🎮 Your Mission:
+{stage_data.get('question', 'Complete the challenge')}
+
+📊 Challenge Details:
+• Task Type: {stage_data['task_type'].title()}
+• Points: {stage_data.get('base_points', stage_data.get('points', 10))}
 
 💡 How to Answer:
 • Reply directly to this message with your answer
@@ -1594,7 +1598,7 @@ async def send_stage_to_team(bot, session, team, stage_data):
 {stage_data['narrative']}
 
 🎮 Your Mission:
-{stage_data.get('task_description', 'Complete the challenge described above')}
+{stage_data.get('question', 'Complete the challenge described above')}
 
 📊 Challenge Details:
 • Points: {stage_data.get('base_points', 0)} base points
