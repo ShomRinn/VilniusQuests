@@ -468,6 +468,7 @@ Contact administrators for quest access.
          InlineKeyboardButton("📤 Export Quest", callback_data='export_quest_menu')],
         [InlineKeyboardButton("📊 Analytics", callback_data='analytics_general')],
         [InlineKeyboardButton("🏆 Leaderboards", callback_data='leaderboard_menu_0')],
+        [InlineKeyboardButton("🐛 Report Bug", callback_data='report_bug')],
         [InlineKeyboardButton("🔙 Back to Start", callback_data='back_to_start')]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
@@ -515,7 +516,13 @@ async def handle_player_help(update: Update, context: ContextTypes.DEFAULT_TYPE)
 - Contact the quest administrator
 """
     
-    await update.message.reply_text(help_text)
+    # Add bug report button for group help
+    keyboard = [
+        [InlineKeyboardButton("🐛 Report Bug", callback_data='report_bug')]
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    
+    await update.message.reply_text(help_text, reply_markup=reply_markup)
 
 async def create_event_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle the /create_event command."""

@@ -8,6 +8,7 @@ import os
 import asyncio
 import signal
 import sys
+from pathlib import Path
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     Application, 
@@ -23,9 +24,16 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Enable logging
+log_dir = Path("logs")
+log_dir.mkdir(exist_ok=True)
+
 logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    level=logging.INFO
+    level=logging.INFO,
+    handlers=[
+        logging.FileHandler(log_dir / "app.log", encoding='utf-8'),
+        logging.StreamHandler()  # Also print to console
+    ]
 )
 logger = logging.getLogger(__name__)
 

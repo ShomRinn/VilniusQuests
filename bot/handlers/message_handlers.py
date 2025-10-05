@@ -21,6 +21,11 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
     logger.info(f"📝 Text message received: '{text}' from user {update.effective_user.id} in {update.effective_chat.type}")
     logger.info(f"🔍 User data: creating_event={user_data.get('creating_event')}, creating_stage={user_data.get('creating_stage')}, stage_step={user_data.get('stage_step')}")
     
+    # Check if user is reporting a bug (works in both private and group chats)
+    if user_data.get('reporting_bug'):
+        await handle_bug_report_step(update, context, text)
+        return
+    
     # Only handle admin workflows in private chats
     if update.effective_chat.type == 'private':
         # Check if user is creating an event
@@ -2119,3 +2124,110 @@ async def handle_sticker_message(update: Update, context: ContextTypes.DEFAULT_T
         
     except Exception as e:
         logger.error(f"Error handling sticker voting: {e}")
+
+# ============================================================================
+# BUG REPORT HANDLERS
+# ============================================================================
+
+async def handle_bug_report_step(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str) -> None:
+    """Handle bug report description input."""
+    user_data = context.user_data
+    user = update.effective_user
+    chat = update.effective_chat
+    
+    # Check for cancellation
+    if text.lower() in ['/cancel', 'cancel', 'abort']:
+        user_data.pop('reporting_bug', None)
+        user_data.pop('bug_report_chat_type', None)
+        await update.message.reply_text("❌ Bug report cancelled.")
+        return
+    
+    try:
+        # Collect bug report information
+        report_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        chat_type = user_data.get('bug_report_chat_type', chat.type)
+        
+        # Build bug report message
+        bug_report = f"""
+🐛 NEW BUG REPORT
+━━━━━━━━━━━━━━━━━━━━━━━
+📅 Time: {report_time}
+👤 User: {user.first_name} {user.last_name or ''} (@{user.username or 'no_username'})
+🆔 User ID: {user.id}
+💬 Chat Type: {chat_type}
+🔢 Chat ID: {chat.id}
+
+📝 Description:
+{text}
+
+━━━━━━━━━━━━━━━━━━━━━━━
+"""
+        
+        # Collect recent logs
+        log_content = await collect_recent_logs()
+        
+        # Save bug report to file
+        bug_report_dir = Path("logs/bug_reports")
+        bug_report_dir.mkdir(parents=True, exist_ok=True)
+        
+        timestamp_filename = datetime.now().strftime("%Y%m%d_%H%M%S")
+        report_file = bug_report_dir / f"bug_report_{user.id}_{timestamp_filename}.txt"
+        
+        with open(report_file, 'w', encoding='utf-8') as f:
+            f.write(bug_report)
+            f.write("\n\n" + "="*50 + "\n")
+            f.write("RECENT LOGS (Last 100 lines):\n")
+            f.write("="*50 + "\n\n")
+            f.write(log_content)
+        
+        # Clear bug report state
+        user_data.pop('reporting_bug', None)
+        user_data.pop('bug_report_chat_type', None)
+        
+        # Send confirmation
+        await update.message.reply_text(f"""
+✅ Bug Report Submitted!
+
+Thank you for reporting this issue!
+
+📋 Report Details:
+• Report ID: {timestamp_filename}
+• Logs collected: Last 100 lines
+• Saved to: logs/bug_reports/
+
+Your report will be reviewed by the development team. We appreciate your help in making VilniusQuests better!
+
+Need more help? Use /help to see available commands.
+""")
+        
+        logger.info(f"Bug report saved: {report_file}")
+        
+    except Exception as e:
+        logger.error(f"Error processing bug report: {e}")
+        await update.message.reply_text(f"""
+❌ Error saving bug report: {str(e)}
+
+Please try again or contact support directly.
+""")
+        # Clear state even on error
+        user_data.pop('reporting_bug', None)
+        user_data.pop('bug_report_chat_type', None)
+
+async def collect_recent_logs(lines: int = 100) -> str:
+    """Collect recent log entries."""
+    try:
+        # Try to read from logs/app.log
+        log_file = Path("logs/app.log")
+        
+        if not log_file.exists():
+            return "No log file found."
+        
+        # Read last N lines
+        with open(log_file, 'r', encoding='utf-8', errors='ignore') as f:
+            all_lines = f.readlines()
+            recent_lines = all_lines[-lines:] if len(all_lines) > lines else all_lines
+            return ''.join(recent_lines)
+    
+    except Exception as e:
+        logger.error(f"Error reading logs: {e}")
+        return f"Error collecting logs: {str(e)}"

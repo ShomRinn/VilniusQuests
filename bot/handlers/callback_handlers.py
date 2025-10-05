@@ -29,6 +29,8 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_list_events_callback(update, context)
     elif data == 'help':
         await handle_help_callback(update, context)
+    elif data == 'report_bug':
+        await handle_report_bug_callback(update, context)
     elif data == 'get_hint':
         await handle_get_hint_callback(update, context)
     elif data == 'full_progress':
@@ -344,11 +346,47 @@ async def handle_help_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     keyboard = [
         [InlineKeyboardButton("🎯 Create Event", callback_data='create_event')],
         [InlineKeyboardButton("📋 My Events", callback_data='list_events')],
+        [InlineKeyboardButton("🐛 Report Bug", callback_data='report_bug')],
         [InlineKeyboardButton("🔙 Back to Menu", callback_data='back_to_start')]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
     
     await query.edit_message_text(help_text, reply_markup=reply_markup)
+
+async def handle_report_bug_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle bug report button callback."""
+    query = update.callback_query
+    user = update.effective_user
+    chat = update.effective_chat
+    
+    # Set user state for bug report
+    context.user_data['reporting_bug'] = True
+    context.user_data['bug_report_chat_type'] = chat.type
+    
+    bug_report_message = f"""
+🐛 Bug Report System
+
+Thank you for helping us improve VilniusQuests!
+
+Please describe the bug you encountered:
+• What were you trying to do?
+• What happened instead?
+• What did you expect to happen?
+• Any error messages you saw?
+
+Type your bug description in the chat. We'll automatically collect logs to help with troubleshooting.
+
+To cancel, type /cancel
+"""
+    
+    if chat.type == 'private':
+        await query.edit_message_text(bug_report_message)
+    else:
+        # For group chats, send a new message and ask user to continue in DM if sensitive
+        await query.answer("Please describe the bug in this chat", show_alert=False)
+        await query.message.reply_text(bug_report_message)
+    
+    logger.info(f"Bug report initiated by user {user.id} in {chat.type} chat {chat.id}")
 
 async def handle_get_hint_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle get hint button callback."""
