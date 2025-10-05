@@ -246,33 +246,27 @@ async def handle_stage_creation_step(update: Update, context: ContextTypes.DEFAU
         await update.message.reply_text(f"""
 ✅ Title saved: {text}
 
-Step 2/9: Location & Description
-Enter the location and what players should do:
-(e.g., "Go to Cathedral Square. Find the monument with three crosses.")
+Step 2/8: Location, Description & Question
+Enter the location, what players should do, AND the question they need to answer:
+
+Example:
+"Go to Cathedral Square. Find the monument with three crosses. Question: What year was this monument erected?"
+
+💡 Tips:
+• Include the location
+• Describe what to look for
+• End with the question players must answer
 """)
     
     elif step == 'narrative':
-        # Store narrative and move to question
+        # Store narrative (which now includes question) and move to task type
         user_data['stage_narrative'] = text
-        user_data['stage_step'] = 'question'
-        
-        await update.message.reply_text(f"""
-✅ Location saved: {text[:100]}{"..." if len(text) > 100 else ""}
-
-Step 3/9: Question
-What question should players answer at this location?
-(e.g., "What year was this monument erected?", "How many windows are on the front facade?")
-""")
-    
-    elif step == 'question':
-        # Store question and move to task type
-        user_data['stage_question'] = text
         user_data['stage_step'] = 'task_type'
         
         message = f"""
-✅ Question saved: {text[:100]}{"..." if len(text) > 100 else ""}
+✅ Location & Question saved: {text[:150]}{"..." if len(text) > 150 else ""}
 
-Step 4/9: Task Type
+Step 3/8: Task Type
 How should answers be validated?
 
 auto - Automatic text checking
@@ -299,7 +293,7 @@ Reply with: auto, manual, or mixed
         await update.message.reply_text(f"""
 ✅ Task type saved: {task_type.title()}
 
-Step 5/9: Correct Answers
+Step 4/8: Correct Answers
 Enter the correct answers (one per line):
 (e.g., for "What year was Uzupis Republic declared?")
 1997
@@ -321,7 +315,7 @@ nineteen ninety seven
         await update.message.reply_text(f"""
 ✅ Answers saved: {len(answers)} accepted answers
 
-Step 6/9: Scoring
+Step 5/8: Scoring
 Enter base points for completing this stage:
 (e.g., 50, 100, 75)
 
@@ -352,7 +346,7 @@ Enter base points for completing this stage:
         await update.message.reply_text(f"""
 ✅ Points saved: {points}
 
-Step 7/9: Hints (Optional)
+Step 6/8: Hints (Optional)
 Provide hints to help players if they get stuck.
 
 💡 Hint Format:
@@ -374,7 +368,7 @@ Options:
             await update.message.reply_text(f"""
 ✅ Hints skipped
 
-Step 8/9: Timers (Optional)
+Step 7/8: Timers (Optional)
 Set time limits for this stage.
 
 ⏱️ Timer Options:
@@ -401,7 +395,7 @@ Recommended:
             await update.message.reply_text(f"""
 ✅ Hints saved: {len(hints)} hints configured
 
-Step 8/9: Timers (Optional)
+Step 7/8: Timers (Optional)
 Set time limits for this stage.
 
 ⏱️ Timer Options:
@@ -424,7 +418,7 @@ Recommended:
             await update.message.reply_text(f"""
 ✅ Timers skipped
 
-Step 9/9: Stage Image (Optional)
+Step 8/8: Stage Image (Optional)
 You can attach an image to help players with this stage.
 
 📸 Image Options:
@@ -459,7 +453,7 @@ You can attach an image to help players with this stage.
             await update.message.reply_text(f"""
 ✅ Timer saved: {time_limit} minutes
 
-Step 9/9: Stage Image (Optional)
+Step 8/8: Stage Image (Optional)
 You can attach an image to help players with this stage.
 
 📸 Image Options:
@@ -1659,8 +1653,7 @@ async def handle_stage_image_upload(update: Update, context: ContextTypes.DEFAUL
 
 📋 Stage Summary:
 • Title: {user_data.get('stage_title', 'N/A')}
-• Location: {user_data.get('stage_narrative', 'N/A')[:50]}{'...' if len(user_data.get('stage_narrative', '')) > 50 else ''}
-• Question: {user_data.get('stage_question', 'N/A')[:50]}{'...' if len(user_data.get('stage_question', '')) > 50 else ''}
+• Location & Question: {user_data.get('stage_narrative', 'N/A')[:80]}{'...' if len(user_data.get('stage_narrative', '')) > 80 else ''}
 • Type: {user_data.get('stage_task_type', 'N/A').title()}
 • Points: {user_data.get('stage_points', 'N/A')}
 • Answers: {len(user_data.get('stage_answers', []))} configured

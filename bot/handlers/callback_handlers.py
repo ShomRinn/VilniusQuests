@@ -107,8 +107,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             await handle_edit_step_title_callback(update, context, data)
         elif 'edit_step_narrative_' in data:
             await handle_edit_step_narrative_callback(update, context, data)
-        elif 'edit_step_question_' in data:
-            await handle_edit_step_question_callback(update, context, data)
+        # Question step removed - now combined with narrative in step 2
         elif 'edit_step_task_type_' in data:
             await handle_edit_step_task_type_callback(update, context, data)
         elif 'edit_step_answers_' in data:
@@ -680,7 +679,7 @@ async def handle_add_stage_callback(update: Update, context: ContextTypes.DEFAUL
 
 Let's create your stage step by step!
 
-Step 1/9: Stage Title
+Step 1/8: Stage Title
 Enter a short, descriptive title for this stage:
 (e.g., "Find the Cathedral", "Uzupis Mystery")
 """
@@ -2082,38 +2081,35 @@ Stage: "{stage.title}"
 
 1. 📝 Title: {stage.title}
 
-2. 📍 Location & Description:
+2. 📍 Location, Description & Question:
 {location_preview}
 
-3. ❓ Question/Task: {('Set' if (stage.correct_answers or (stage.narrative and stage.narrative.strip())) else 'Not set')}
+3. 🎮 Task Type: {stage.task_type or 'Not set'}
 
-4. 🎮 Task Type: {stage.task_type or 'Not set'}
-
-5. ✅ Correct Answers ({len(stage.correct_answers) if stage.correct_answers else 0}):
+4. ✅ Correct Answers ({len(stage.correct_answers) if stage.correct_answers else 0}):
 {answers_preview}
 
-6. 🏆 Points: {stage.base_points or 0}
+5. 🏆 Points: {stage.base_points or 0}
 
-7. 💡 Hints ({len(hints)}):
+6. 💡 Hints ({len(hints)}):
 {hints_preview}
 
-8. ⏱️ Timer: {stage.time_limit or 'No limit'} {'minutes' if stage.time_limit else ''}
+7. ⏱️ Timer: {stage.time_limit or 'No limit'} {'minutes' if stage.time_limit else ''}
 
-9. 📸 Images: {len(images)} attached
+8. 📸 Images: {len(images)} attached
 
 Choose which step to edit:
 """
         
         keyboard = [
             [InlineKeyboardButton("1️⃣ Title", callback_data=f'edit_step_title_{event_id}_{stage_id}'),
-             InlineKeyboardButton("2️⃣ Location", callback_data=f'edit_step_narrative_{event_id}_{stage_id}')],
-            [InlineKeyboardButton("3️⃣ Question", callback_data=f'edit_step_question_{event_id}_{stage_id}'),
-             InlineKeyboardButton("4️⃣ Task Type", callback_data=f'edit_step_task_type_{event_id}_{stage_id}')],
-            [InlineKeyboardButton("5️⃣ Answers", callback_data=f'edit_step_answers_{event_id}_{stage_id}'),
-             InlineKeyboardButton("6️⃣ Points", callback_data=f'edit_step_points_{event_id}_{stage_id}')],
-            [InlineKeyboardButton("7️⃣ Hints", callback_data=f'edit_step_hints_{event_id}_{stage_id}'),
-             InlineKeyboardButton("8️⃣ Timer", callback_data=f'edit_step_timer_{event_id}_{stage_id}')],
-            [InlineKeyboardButton("9️⃣ Image", callback_data=f'edit_step_image_{event_id}_{stage_id}')],
+             InlineKeyboardButton("2️⃣ Location & Question", callback_data=f'edit_step_narrative_{event_id}_{stage_id}')],
+            [InlineKeyboardButton("3️⃣ Task Type", callback_data=f'edit_step_task_type_{event_id}_{stage_id}'),
+             InlineKeyboardButton("4️⃣ Answers", callback_data=f'edit_step_answers_{event_id}_{stage_id}')],
+            [InlineKeyboardButton("5️⃣ Points", callback_data=f'edit_step_points_{event_id}_{stage_id}'),
+             InlineKeyboardButton("6️⃣ Hints", callback_data=f'edit_step_hints_{event_id}_{stage_id}')],
+            [InlineKeyboardButton("7️⃣ Timer", callback_data=f'edit_step_timer_{event_id}_{stage_id}'),
+             InlineKeyboardButton("8️⃣ Image", callback_data=f'edit_step_image_{event_id}_{stage_id}')],
             [InlineKeyboardButton("🗑️ Delete Stage", callback_data=f'delete_stage_{event_id}_{stage_id}')],
             [InlineKeyboardButton("🔙 Back to Stages", callback_data=f'event_stages_{event_id}')]
         ]
@@ -3651,22 +3647,21 @@ async def handle_edit_step_narrative_callback(update: Update, context: ContextTy
             return
         
         message = f"""
-📍 Edit Step 2: Location & Description
+📍 Edit Step 2: Location, Description & Question
 
-Current Description: {stage.narrative or 'Not set'}
+Current: {stage.narrative or 'Not set'}
 
 Instructions:
-Send a new location description or type "cancel" to abort.
+Send the location, description, AND question all together, or type "cancel" to abort.
 
-Examples:
-• "Go to Cathedral Square. Find the monument with three crosses."
-• "Visit the Uzupis Republic sign. Look for the angel statue."
-• "Head to the Gediminas Tower. Count the windows on the main facade."
+Example:
+"Go to Cathedral Square. Find the monument with three crosses. Question: What year was this monument erected?"
 
 Tips:
 • Be specific about the location
 • Include clear directions
 • Tell players what to look for
+• End with the question they need to answer
 """
         
         keyboard = [
@@ -3679,74 +3674,7 @@ Tips:
     except Exception as e:
         await query.edit_message_text(f"❌ Error: {str(e)}")
 
-async def handle_edit_step_question_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
-    """Handle editing step 3 - Question."""
-    query = update.callback_query
-    await query.answer()
-    
-    # Extract event_id and stage_id
-    parts = data.split('_')
-    event_id = parts[-2]
-    stage_id = parts[-1]
-    
-    # Clear any conflicting user states first
-    context.user_data.clear()
-    
-    # Set user state for question editing
-    context.user_data['editing_field'] = 'question'
-    context.user_data['editing_stage_id'] = int(stage_id)
-    context.user_data['editing_event_id'] = int(event_id)
-    
-    try:
-        from database.db_manager import DatabaseManager
-        db_manager = DatabaseManager()
-        
-        stage = db_manager.get_stage(int(stage_id))
-        if not stage:
-            await query.edit_message_text("❌ Stage not found")
-            return
-        
-        # Note: Question is not stored separately in the database, it's part of the narrative
-        # We'll store it as a special field for this editing session
-        
-        # Show current answers to give context about the question
-        current_answers = stage.correct_answers or []
-        answers_context = f"Current answers: {', '.join(current_answers[:3])}" if current_answers else "No answers set yet"
-        if current_answers and len(current_answers) > 3:
-            answers_context += f" (+{len(current_answers)-3} more)"
-        
-        message = f"""
-❓ Edit Step 3: Question/Task
-
-🔍 Current Stage: {stage.title}
-🔍 Current Location: {stage.narrative[:100] + '...' if stage.narrative and len(stage.narrative) > 100 else stage.narrative or 'Not set'}
-🔍 {answers_context}
-
-Instructions:
-Send the question/task players should complete at this location or type "cancel" to abort.
-
-Examples:
-• "What year was this monument erected?"
-• "How many windows are on the front facade?"
-• "Count the number of statues and multiply by 2"
-• "What is written on the inscription?"
-
-Tips:
-• Make it clear and specific
-• Ensure the answer can be found at the location
-• Match the question to your current answers
-• Avoid ambiguous questions
-"""
-        
-        keyboard = [
-            [InlineKeyboardButton("❌ Cancel", callback_data=f'edit_stage_{event_id}_{stage_id}')]
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        
-        await query.edit_message_text(message, reply_markup=reply_markup)
-        
-    except Exception as e:
-        await query.edit_message_text(f"❌ Error: {str(e)}")
+# Question editing removed - now combined with narrative in step 2
 
 async def handle_edit_step_task_type_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
     """Handle editing step 4 - Task Type."""

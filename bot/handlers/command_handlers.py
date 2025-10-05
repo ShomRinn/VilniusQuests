@@ -157,11 +157,8 @@ async def send_stage_to_all_members(bot, session, stage_data):
         stage_message = f"""
 🎯 Stage {stage_data['order_index']}: {stage_data['title']}
 
-📖 Story:
+📍 Your Challenge:
 {stage_data['narrative']}
-
-🎮 Your Mission:
-{stage_data.get('question', 'Complete the challenge')}
 
 📊 Challenge Details:
 • Task Type: {stage_data['task_type'].title()}
@@ -1266,7 +1263,7 @@ async def add_stage_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 Let's create your stage step by step!
 
-Step 1/9: Stage Title
+Step 1/8: Stage Title
 Enter a short, descriptive title for this stage:
 (e.g., "Find the Cathedral", "Uzupis Mystery")
 """
@@ -1599,11 +1596,8 @@ async def send_stage_to_team(bot, session, team, stage_data):
         stage_message = f"""
 🎯 Stage {stage_data['order_index']}: {stage_data['title']}
 
-📖 Story:
+📍 Your Challenge:
 {stage_data['narrative']}
-
-🎮 Your Mission:
-{stage_data.get('question', 'Complete the challenge described above')}
 
 📊 Challenge Details:
 • Points: {stage_data.get('base_points', 0)} base points
