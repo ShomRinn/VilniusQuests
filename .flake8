@@ -1,0 +1,34 @@
+[flake8]
+max-line-length = 100
+exclude =
+    .git,
+    __pycache__,
+    venv,
+    .venv,
+    build,
+    dist,
+    *.egg-info,
+    migrations
+
+# Error codes to ignore
+ignore = E203,E501,W503,E402
+
+# Complexity
+max-complexity = 15
+
+# Per-file ignores
+per-file-ignores =
+    __init__.py:F401,F403
+    */migrations/*:E501
+
+# Show source code for each error
+show-source = true
+
+# Show error codes
+show-pep8 = true
+
+# Count errors
+count = true
+
+# Statistics
+statistics = true
