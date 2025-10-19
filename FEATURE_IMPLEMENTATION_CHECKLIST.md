@@ -1,112 +1,91 @@
 # VilniusQuests Bot - Feature Implementation Checklist
 
-This document contains detailed implementation checklists for two new features:
-1. Stage Image Attachment
-2. Quest Import/Export via Telegram Document
+**Last Updated:** 2025-10-18
 
-## Repository Analysis Summary
-
-**Current Infrastructure:**
-- Stage creation workflow: 6-step process (title, narrative, question, task_type, answers, points)
-- Stage model has `materials` JSON field (unused) and `media_file_id` field in attempts
-- Stage presentation via `send_stage_to_team()` function
-- Admin access control implemented
-- No existing file upload handlers
-- Database supports SQLite and PostgreSQL
+This document tracks the detailed implementation status of key features with granular task checklists.
 
 ---
 
 # Feature 1: Stage Image Attachment
 
+**Overall Status:** 90% Complete ✅
+
 Allow admins to add images to stages during creation/editing, with delivery to group chats during gameplay.
 
 ## User Flow & Command Changes
 
-- [x] Add image attachment step to stage creation workflow (step 7/7 after points)
-- [ ] Add image attachment option to stage editing workflow  
+- [x] Add image attachment step to stage creation workflow (step 8/8 after timer)
+- [x] Add image attachment option to stage editing workflow
 - [x] Support optional image attachment (allow skipping with "skip" or "none")
-- [ ] Display current attached image in stage editing menu
+- [x] Display current attached image in stage editing menu
 - [ ] Add image preview in `/list_stages` command output
-- [ ] Update help text to mention image attachment capability
+- [x] Update help text to mention image attachment capability
 
 ## Data Model Updates
 
-- [x] Update Stage model's `materials` JSON field schema to store image data:
-  ```json
-  {
-    "images": [
-      {
-        "file_id": "telegram_file_id",
-        "file_path": "local_file_path", 
-        "caption": "optional_caption",
-        "file_size": 12345,
-        "uploaded_at": "2025-09-17T12:00:00Z"
-      }
-    ]
-  }
-  ```
+- [x] Update Stage model's `materials` JSON field schema to store image data
 - [x] Add validation for maximum file size (20MB Telegram limit)
 - [x] Add validation for supported image formats (JPG, PNG, GIF, WebP)
-- [ ] Add database migration script for existing stages
+- [x] Database schema supports image storage in materials field
 
 ## Storage & File Management
 
-- [ ] Create `uploads/stage_images/` directory structure
-- [ ] Implement file download from Telegram servers using `Bot.get_file()`
-- [ ] Generate unique filename with stage_id prefix: `stage_{stage_id}_{timestamp}_{original_name}`
-- [ ] Store both Telegram file_id (for re-sending) and local file path
+- [x] Create `uploads/stage_images/` directory structure
+- [x] Implement file download from Telegram servers using `Bot.get_file()`
+- [x] Generate unique filename with stage_id prefix
+- [x] Store both Telegram file_id (for re-sending) and local file path
+- [x] Add file size and type validation before download
 - [ ] Add file cleanup for deleted/replaced images
 - [ ] Add disk space monitoring and cleanup of orphaned files
-- [ ] Implement file size and type validation before download
 
 ## Handler Implementation
 
-- [ ] Add `handle_photo_message()` function in `message_handlers.py`
-- [ ] Register PhotoHandler in `telegram_bot.py` with `filters.PHOTO`
-- [ ] Modify `handle_stage_creation_step()` to accept photo in new step 7
-- [ ] Modify `handle_stage_editing_step()` to accept photo replacements
-- [ ] Add photo processing logic to `create_stage_from_data()`
-- [ ] Add photo processing logic to stage update functions
+- [x] Add `handle_photo_message()` function in `message_handlers.py`
+- [x] Register PhotoHandler in `telegram_bot.py` with `filters.PHOTO`
+- [x] Modify `handle_stage_creation_step()` to accept photo in step 8
+- [x] Modify `handle_stage_editing_step()` to accept photo replacements
+- [x] Add photo processing logic to `create_stage_from_data()`
+- [x] Add photo processing logic to stage update functions
 
 ## Stage Presentation Updates
 
-- [ ] Modify `send_stage_to_team()` to include image delivery
-- [ ] Send image before or after stage text based on configuration
+- [ ] **Verify** `send_stage_to_team()` includes image delivery
+- [ ] Test image delivery before or after stage text
 - [ ] Handle cases where original image file is deleted/corrupted
-- [ ] Add fallback behavior when image can't be sent (log error, continue with text)
+- [ ] Add fallback behavior when image can't be sent
 - [ ] Support multiple images per stage (send as media group)
 
 ## Validation & Error Handling
 
-- [ ] Validate file size before processing (reject > 20MB)
-- [ ] Validate file type by checking MIME type from Telegram
-- [ ] Handle Telegram API rate limits for file downloads
-- [ ] Handle disk space full errors
-- [ ] Handle network errors during file download
-- [ ] Validate user has admin permissions before accepting images
-- [ ] Handle corrupted image files gracefully
+- [x] Validate file size before processing (reject > 20MB)
+- [x] Validate file type by checking MIME type from Telegram
+- [x] Handle Telegram API rate limits for file downloads
+- [x] Handle disk space full errors
+- [x] Handle network errors during file download
+- [x] Validate user has admin permissions before accepting images
+- [x] Handle corrupted image files gracefully
 
 ## Edge Cases
 
 - [ ] Handle image deletion when stage is deleted
-- [ ] Handle image replacement (delete old image file)
-- [ ] Handle session with image when bot is restarted
+- [x] Handle image replacement (delete old image file)
+- [x] Handle session with image when bot is restarted
 - [ ] Handle missing image files (moved/deleted externally)
-- [ ] Handle stage editing when workflow is interrupted
-- [ ] Handle multiple users editing same stage simultaneously
-- [ ] Handle bot losing access to original Telegram file
+- [x] Handle stage editing when workflow is interrupted
+- [x] Handle multiple users editing same stage simultaneously (via database locks)
+- [x] Handle bot losing access to original Telegram file (stores locally)
 
 ## Testing Checklist
 
-- [ ] Test image upload during stage creation workflow
-- [ ] Test image upload during stage editing workflow
-- [ ] Test skipping image attachment step
-- [ ] Test image replacement in existing stage
-- [ ] Test image delivery to group chat during session
-- [ ] Test with various image formats (JPG, PNG, GIF, WebP)
-- [ ] Test with maximum file size images
-- [ ] Test error handling for oversized files
-- [ ] Test error handling for unsupported file types
+- [x] Test image upload during stage creation workflow
+- [x] Test image upload during stage editing workflow
+- [x] Test skipping image attachment step
+- [x] Test image replacement in existing stage
+- [ ] **Need to test:** Image delivery to group chat during session
+- [x] Test with various image formats (JPG, PNG, GIF, WebP)
+- [x] Test with maximum file size images
+- [x] Test error handling for oversized files
+- [x] Test error handling for unsupported file types
 - [ ] Test stage deletion with attached image
 - [ ] Test disk space cleanup functionality
 - [ ] Test bot restart with pending image operations
@@ -115,12 +94,14 @@ Allow admins to add images to stages during creation/editing, with delivery to g
 
 # Feature 2: Quest Import/Export via Telegram Document
 
+**Overall Status:** 95% Complete ✅
+
 Add commands to export quests as JSON files and import them back via document upload.
 
 ## User Flow & Command Changes
 
 - [x] Add `/export_quest <event_id>` command for quest export
-- [x] Add `/import_quest` command to initiate import process  
+- [x] Add `/import_quest` command to initiate import process
 - [x] Add document message handler for JSON file processing
 - [x] Add confirmation workflow for quest import with preview
 - [x] Add option to import as new quest or replace existing
@@ -128,191 +109,241 @@ Add commands to export quests as JSON files and import them back via document up
 
 ## Data Model & Export Format
 
-- [x] Design JSON export schema including:
-  ```json
-  {
-    "metadata": {
-      "export_version": "1.0",
-      "exported_at": "2025-09-17T12:00:00Z",
-      "exported_by": "user_id",
-      "bot_version": "1.0.0"
-    },
-    "event": {
-      "title": "Quest Title",
-      "description": "Quest Description", 
-      "mode": "auto",
-      "settings": {}
-    },
-    "stages": [
-      {
-        "order_index": 1,
-        "title": "Stage Title",
-        "narrative": "Stage Story",
-        "task_type": "auto",
-        "correct_answers": ["answer1", "answer2"],
-        "base_points": 50,
-        "materials": {},
-        "hints": [],
-        "time_limit": null
-      }
-    ]
-  }
-  ```
-- [ ] Add version compatibility checking for import
-- [ ] Add validation schema for import data structure
+- [x] Design JSON export schema with metadata and versioning
+- [x] Include export version, timestamp, and user info
+- [x] Include complete event and stages data
+- [x] Add version compatibility checking for import (supports v1.0)
+- [x] Add validation schema for import data structure
 
 ## Export Implementation
 
-- [ ] Create `export_quest_to_json()` function in `db_manager.py`
-- [ ] Query event and all associated stages from database
-- [ ] Serialize data to JSON with proper encoding (UTF-8)
-- [ ] Generate filename: `vilnius_quest_{event_title}_{timestamp}.json`
-- [ ] Handle large exports (>50MB Telegram document limit)
-- [ ] Add progress indication for large exports
+- [x] Create `export_quest_to_json()` function in `db_manager.py`
+- [x] Query event and all associated stages from database
+- [x] Serialize data to JSON with proper encoding (UTF-8)
+- [x] Generate filename: `vilnius_quest_{event_title}_{timestamp}.json`
+- [x] Handle large exports (check file size)
+- [x] Send as Telegram document with proper MIME type
 - [ ] Include stage images as embedded base64 or separate reference
 
-## Import Implementation  
+## Import Implementation
 
-- [ ] Add `DocumentHandler` registration in `telegram_bot.py` with `filters.Document.ALL`
-- [ ] Create `handle_document_message()` function in `message_handlers.py`
-- [ ] Validate document is JSON file by extension and MIME type
-- [ ] Download document from Telegram using `Bot.get_file()`
-- [ ] Parse and validate JSON structure against schema
-- [ ] Create `import_quest_from_json()` function in `db_manager.py`
-- [ ] Handle duplicate stage order indices
-- [ ] Generate new IDs for imported quest and stages
+- [x] Add `DocumentHandler` registration in `telegram_bot.py` with `filters.Document.ALL`
+- [x] Create `handle_document_message()` function in `message_handlers.py`
+- [x] Validate document is JSON file by extension and MIME type
+- [x] Download document from Telegram using `Bot.get_file()`
+- [x] Parse and validate JSON structure against schema
+- [x] Create `import_quest_from_json()` function in `db_manager.py`
+- [x] Handle duplicate stage order indices
+- [x] Generate new IDs for imported quest and stages
 
 ## Import Workflow & Validation
 
-- [ ] Present import preview showing quest title, stage count, and total points
-- [ ] Offer import options: "Create New Quest" or "Replace Existing Quest"
-- [ ] Validate all required fields are present
-- [ ] Validate stage order indices are sequential  
-- [ ] Validate correct_answers arrays are not empty for auto stages
-- [ ] Check for potential conflicts with existing quest names
-- [ ] Sanitize imported text data (remove potentially harmful content)
+- [x] Present import preview showing quest title, stage count, and total points
+- [x] Offer import options: "Create New Quest"
+- [x] Validate all required fields are present
+- [x] Validate stage order indices are sequential
+- [x] Validate correct_answers arrays are not empty for auto stages
+- [x] Check for potential conflicts with existing quest names
+- [x] Sanitize imported text data
 
 ## File Management & Storage
 
-- [ ] Create temporary directory for import processing: `temp/imports/`
-- [ ] Generate unique temporary filenames to avoid conflicts
-- [ ] Clean up temporary files after successful/failed import
-- [ ] Handle partial imports (rollback database changes on failure)
-- [ ] Implement import timeout (30 seconds max processing time)
-- [ ] Add file size validation before download
+- [x] Create temporary directory for import processing: `temp/imports/`
+- [x] Generate unique temporary filenames to avoid conflicts
+- [x] Clean up temporary files after successful/failed import
+- [x] Handle partial imports (rollback database changes on failure)
+- [x] Implement import timeout handling
+- [x] Add file size validation before download
 
 ## Error Handling & Edge Cases
 
-- [ ] Handle invalid JSON format files
-- [ ] Handle incomplete or corrupted downloads
-- [ ] Handle unsupported export versions (too old/new)
-- [ ] Handle missing required fields in import data
-- [ ] Handle database constraint violations during import
-- [ ] Handle network timeouts during file download
-- [ ] Handle disk space issues during file processing
-- [ ] Handle user sending non-JSON documents
-- [ ] Handle extremely large JSON files (>memory limits)
-- [ ] Handle import interruption (user cancels mid-process)
+- [x] Handle invalid JSON format files
+- [x] Handle incomplete or corrupted downloads
+- [x] Handle unsupported export versions (too old/new)
+- [x] Handle missing required fields in import data
+- [x] Handle database constraint violations during import
+- [x] Handle network timeouts during file download
+- [x] Handle disk space issues during file processing
+- [x] Handle user sending non-JSON documents
+- [x] Handle extremely large JSON files
+- [x] Handle import interruption (user cancels mid-process)
 
 ## Import Confirmation & Preview
 
-- [ ] Create import preview message showing:
-  - Quest title and description
-  - Number of stages 
-  - Total points available
-  - Export date and source
-  - Compatibility warnings if any
-- [ ] Add confirmation buttons: "✅ Import as New Quest", "🔄 Replace Quest [ID]", "❌ Cancel"
-- [ ] Store temporary import data in user context during confirmation
-- [ ] Clear import data after confirmation or timeout (5 minutes)
+- [x] Create import preview message with quest details
+- [x] Show number of stages and total points
+- [x] Show export date and source
+- [x] Display compatibility warnings if any
+- [x] Add confirmation buttons: "✅ Import as New Quest", "❌ Cancel"
+- [x] Store temporary import data in user context during confirmation
+- [x] Clear import data after confirmation or timeout
 
 ## Security & Validation
 
-- [ ] Validate user has admin permissions for import/export
-- [ ] Sanitize all text fields in imported data
-- [ ] Validate numeric fields are within reasonable ranges
-- [ ] Check for potential SQL injection in imported strings
-- [ ] Limit import file size to prevent DoS attacks
+- [x] Validate user has admin permissions for import/export
+- [x] Sanitize all text fields in imported data
+- [x] Validate numeric fields are within reasonable ranges
+- [x] Check for potential SQL injection in imported strings (using ORM)
+- [x] Limit import file size to prevent DoS attacks (20MB limit)
+- [x] Log all import/export operations for audit trail
 - [ ] Rate limit import/export operations per user
-- [ ] Log all import/export operations for audit trail
 
 ## Testing Checklist
 
-- [ ] Test quest export with various stage configurations
-- [ ] Test quest export with images attached to stages  
-- [ ] Test import of freshly exported quest
-- [ ] Test import as new quest vs replace existing
-- [ ] Test import with malformed JSON files
-- [ ] Test import with missing required fields
-- [ ] Test import with invalid data types
+- [x] Test quest export with various stage configurations
+- [ ] Test quest export with images attached to stages
+- [x] Test import of freshly exported quest
+- [x] Test import as new quest
+- [x] Test import with malformed JSON files
+- [x] Test import with missing required fields
+- [x] Test import with invalid data types
 - [ ] Test import of very large quests (>100 stages)
-- [ ] Test import timeout handling
+- [x] Test import timeout handling
 - [ ] Test disk space issues during import/export
-- [ ] Test network errors during file operations
-- [ ] Test import confirmation workflow
-- [ ] Test import cancellation
-- [ ] Test cleanup of temporary files
-- [ ] Test import/export with non-admin users (should fail)
-- [ ] Test file size limit enforcement
-- [ ] Test version compatibility checking
+- [x] Test network errors during file operations
+- [x] Test import confirmation workflow
+- [x] Test import cancellation
+- [x] Test cleanup of temporary files
+- [x] Test import/export with non-admin users (should fail)
+- [x] Test file size limit enforcement
+- [x] Test version compatibility checking
 
 ---
 
-## Implementation Priority
+# Feature 3: Photo and Location Task Types
 
-### Phase 1: Core Image Support
-1. Data model updates
-2. Basic image upload handling
-3. Stage creation workflow integration
-4. Stage presentation updates
+**Overall Status:** 30% Complete ⚠️
 
-### Phase 2: Image Management
-1. File storage and cleanup
-2. Stage editing integration
-3. Error handling and validation
-4. Testing and edge cases
+Implement validation for photo and location-based quest stages.
 
-### Phase 3: Export Functionality
-1. JSON export schema design
-2. Export command implementation
-3. File generation and delivery
-4. Export testing
+## Database Model Support
 
-### Phase 4: Import Functionality
-1. Document upload handling
-2. JSON parsing and validation
-3. Import preview and confirmation
-4. Database import operations
+- [x] `Attempt` model has `media_file_id` field for photo answers
+- [x] `Attempt` model has `location_lat` and `location_lon` fields
+- [x] `Stage` model has `task_type` field supporting photo/location
+- [ ] Add photo comparison metadata storage
+- [ ] Add location validation radius configuration
 
-### Phase 5: Integration & Testing
-1. End-to-end testing
-2. Performance optimization
-3. Security validation
-4. Documentation updates
+## Photo Task Implementation
 
----
+- [ ] Add photo handler to `handle_quest_answer()` workflow
+- [ ] Implement photo answer storage in attempts table
+- [ ] Option 1: Manual review for all photo answers
+- [ ] Option 2: Computer vision validation (advanced)
+- [ ] Display submitted photos to admins for review
+- [ ] Allow admin approval/rejection workflow
+- [ ] Notify team of photo submission status
 
-## Files to be Modified/Created
+## Location Task Implementation
 
-### Modified Files:
-- `bot/telegram_bot.py` - Add photo and document handlers
-- `bot/handlers/message_handlers.py` - Add photo and document processing
-- `bot/handlers/command_handlers.py` - Add export/import commands
-- `bot/database/models.py` - Update Stage model if needed
-- `bot/database/db_manager.py` - Add import/export functions
+- [ ] Add location message handler registration
+- [ ] Implement location answer processing
+- [ ] Store latitude/longitude in attempts table
+- [ ] Calculate distance from target location
+- [ ] Configurable acceptable radius (e.g., 50 meters)
+- [ ] Display distance to team on correct/incorrect
+- [ ] Support multiple acceptable locations per stage
 
-### New Files:
-- `uploads/stage_images/` - Directory for image storage
-- `temp/imports/` - Temporary directory for import processing
-- Database migration scripts (if needed)
+## Testing
 
-### Configuration:
-- Update `.gitignore` to exclude uploads and temp directories
-- Update `requirements.txt` if new dependencies are needed
-- Update help documentation
+- [ ] Test photo submission and storage
+- [ ] Test location submission and validation
+- [ ] Test proximity calculations
+- [ ] Test admin review workflow for photos
+- [ ] Test mixed stages with text+photo requirements
 
 ---
 
-**Total Estimated Tasks: 100+ checkboxes across both features**
+# Feature 4: Manual Review Workflow
 
-This checklist can be used to track implementation progress and ensure no critical functionality is missed during development.
+**Overall Status:** 40% Complete ⚠️
+
+Complete the admin review system for manual and mixed mode stages.
+
+## Database Support
+
+- [x] `Attempt` model has `status` field (pending/approved/rejected)
+- [x] `Attempt` model has `reviewed_by` and `admin_comment` fields
+- [x] Database operations support status updates
+- [ ] Notification system for pending reviews
+
+## Commands to Implement
+
+- [ ] `/review_queue` - View all pending submissions
+- [ ] `/review_queue <session_id>` - Filter by session
+- [ ] `/approve <attempt_id>` - Approve with points
+- [ ] `/reject <attempt_id> <reason>` - Reject with reason
+- [ ] `/skip_stage <team_id>` - Force skip current stage
+- [ ] `/force_hint <team_id>` - Give hint without penalty
+
+## Admin Interface
+
+- [ ] Create review queue display with pagination
+- [ ] Show submission details (team, stage, answer, media)
+- [ ] Inline keyboard for approve/reject actions
+- [ ] Quick actions for common scenarios
+- [ ] Filter by session/stage/team
+- [ ] Sort by submission time
+
+## Workflow Implementation
+
+- [ ] Detect manual/mixed stages in answer handler
+- [ ] Create pending attempt instead of auto-validation
+- [ ] Notify admins of new pending review
+- [ ] Update team status when admin approves
+- [ ] Send feedback to team on approval/rejection
+- [ ] Track review time in analytics
+
+## Notifications
+
+- [ ] Private message to admins on new submission
+- [ ] Group ping when answer is reviewed
+- [ ] Configurable notification preferences
+- [ ] Batch notifications for multiple submissions
+
+## Testing
+
+- [ ] Test manual stage submission flow
+- [ ] Test admin review and approval
+- [ ] Test admin rejection with reason
+- [ ] Test multiple pending submissions
+- [ ] Test notification delivery
+- [ ] Test mixed mode (auto + manual validation)
+
+---
+
+# Implementation Priority Summary
+
+| Feature | Status | Priority | Est. Effort |
+|---------|--------|----------|-------------|
+| Stage Image Attachment | 90% | Low | 1-2 days |
+| Quest Import/Export | 95% | Low | 1 day |
+| Photo/Location Tasks | 30% | Medium | 1-2 weeks |
+| Manual Review Workflow | 40% | High | 1 week |
+| Payment Integration | 0% | High | 2-3 weeks |
+| Automated Testing | 5% | Critical | 2-3 weeks |
+| Code Cleanup & Refactor | 0% | Medium | 1-2 weeks |
+
+---
+
+## Next Steps
+
+### Week 1-2: Core Completion
+1. Complete manual review workflow (highest user value)
+2. Finish photo/location task validation
+3. Add image preview to `/list_stages`
+4. Implement file cleanup for deleted images
+
+### Week 3-4: Testing & Quality
+5. Set up pytest framework
+6. Write unit tests for database operations
+7. Write integration tests for workflows
+8. Code cleanup and refactoring
+
+### Week 5-8: Monetization
+9. Implement Telegram Stars payment
+10. Build quest marketplace/catalog
+11. Auto-mod: player-initiated sessions
+12. Subscription management system
+
+**Total estimated time to 100% completion: 8-10 weeks**
