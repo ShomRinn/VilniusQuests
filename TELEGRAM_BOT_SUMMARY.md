@@ -9,16 +9,26 @@ VilniusQuests/
 │   ├── telegram_bot.py          # Main bot application
 │   ├── handlers/                # Command and message handlers
 │   │   ├── command_handlers.py  # /start, /help, /create_event, etc.
-│   │   ├── callback_handlers.py # Inline keyboard interactions
-│   │   └── message_handlers.py  # Text message processing
-│   └── database/                # Database layer
-│       ├── models.py            # SQLAlchemy models
-│       └── db_manager.py        # Database operations
+│   │   ├── message_handlers.py  # Text message processing
+│   │   ├── import_export_commands.py # Quest import/export
+│   │   └── callbacks/           # Modular callback handlers (83 handlers)
+│   │       ├── __init__.py      # Central dispatcher
+│   │       ├── navigation_callbacks.py    # Help, back, bug reports
+│   │       ├── voting_callbacks.py        # Quest voting system
+│   │       ├── import_export_callbacks.py # Quest import/export UI
+│   │       ├── analytics_callbacks.py     # Analytics & leaderboards
+│   │       ├── session_callbacks.py       # Session lifecycle
+│   │       ├── event_callbacks.py         # Event CRUD operations
+│   │       └── stage_callbacks.py         # Stage management
+│   ├── database/                # Database layer
+│   │   ├── models.py            # SQLAlchemy models (10 tables)
+│   │   └── db_manager.py        # Database operations (80+ methods)
+│   └── services/                # Business logic
+│       └── player_service.py    # Player management
 ├── run_bot.py                   # Bot launcher script
-├── test_bot.py                  # Component testing
-├── quick_test.py                # Token connectivity test
-├── BOT_TESTING.md              # Comprehensive testing guide
-└── requirements.txt            # Updated dependencies
+├── docker-compose.yml           # Docker orchestration
+├── Dockerfile                   # Bot container configuration
+└── requirements.txt             # Production dependencies
 ```
 
 ## 🚀 How to Run

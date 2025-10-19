@@ -1,188 +1,494 @@
-# VilniusQuests
+# VilniusQuests - Interactive City Quest Telegram Bot
 
-A Python application for exploring and managing quests in Vilnius.
+A Telegram bot for creating and managing interactive city quests and scavenger hunts. Quest creators can build multi-stage challenges with automatic scoring, hints, timers, and team management. Perfect for city tours, team building events, educational activities, and entertainment.
 
-## 🚀 Quick Start
+## 🎯 Features
+
+### For Quest Creators (Admins)
+- **Quest Builder**: Multi-step wizard for creating events with customizable stages
+- **Rich Content**: Add narratives, questions, images, and hints to each stage
+- **Flexible Validation**: Auto-validated text answers or manual review
+- **Stage Management**: Edit, reorder, duplicate, and delete stages
+- **Import/Export**: Share quests as JSON files between bots
+- **Publishing System**: Draft mode with version control
+- **Analytics Dashboard**: Track team performance, completion rates, and engagement
+
+### For Players
+- **Team Play**: Group chat support with automatic member registration
+- **Real-time Scoring**: Points, bonuses, and penalties tracked automatically
+- **Hint System**: Progressive hints with configurable delays and penalties
+- **Leaderboards**: Multiple ranking modes (score, speed, accuracy)
+- **Voting System**: Democratic quest start via text or sticker voting
+- **Progress Tracking**: Check team status and remaining stages
+
+### Technical Features
+- **Multi-Session Support**: Multiple groups can play the same quest simultaneously
+- **Timer Enforcement**: Optional time limits per stage
+- **Audit Trail**: Complete logging of admin actions
+- **Bug Reporting**: Built-in issue reporting with automatic log collection
+- **Docker Deployment**: Production-ready containerized setup
+- **PostgreSQL Backend**: Scalable database with full relationship tracking
+
+## 🚀 Quick Start with Docker
 
 ### Prerequisites
 
-- Python 3.8 or higher
-- pip (Python package installer)
+- Docker and Docker Compose installed
+- Telegram bot token from [@BotFather](https://t.me/BotFather)
 
 ### Installation
 
-1. **Clone the repository** (if using version control):
+1. **Clone the repository**:
    ```bash
    git clone <repository-url>
    cd VilniusQuests
    ```
 
-2. **Create a virtual environment**:
+2. **Create your `.env` file**:
    ```bash
-   python -m venv venv
-   
-   # On Windows
-   venv\Scripts\activate
-   
-   # On macOS/Linux
-   source venv/bin/activate
-   ```
-
-3. **Install dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Configure environment variables**:
-   ```bash
-   # Copy the example environment file
    cp env.example .env
-   
-   # Edit .env with your actual configuration values
-   # (Use your preferred text editor)
-   notepad .env  # Windows
-   # or
-   nano .env     # macOS/Linux
    ```
 
-5. **Run the application**:
-   ```bash
-   python main.py
+3. **Configure environment variables** in `.env`:
+   ```env
+   # Required: Get from @BotFather on Telegram
+   BOT_TOKEN=your_bot_token_here
+
+   # Database password (change in production!)
+   DB_PASSWORD=secure_password_123
+
+   # Optional settings
+   APP_DEBUG=false
+   LOG_LEVEL=INFO
    ```
+
+4. **Start the application**:
+   ```bash
+   docker-compose up -d
+   ```
+
+5. **Check bot status**:
+   ```bash
+   docker-compose logs -f bot
+   ```
+
+### Getting Your Bot Token
+
+1. Open Telegram and search for [@BotFather](https://t.me/BotFather)
+2. Send `/newbot` command
+3. Follow the prompts to choose a name and username
+4. Copy the token provided (format: `123456789:ABCdefGHIjklMNOpqrsTUVwxyz`)
+5. Paste it into your `.env` file as `BOT_TOKEN`
+
+### Adding Your First Admin
+
+By default, the bot has one hardcoded admin (user ID: 1956170809). To add yourself as admin:
+
+**Option 1: Via Database (Recommended for Production)**
+```bash
+# Connect to the database
+docker-compose exec postgres psql -U vilniusquests_user -d vilniusquests
+
+# Add yourself as admin (get your user_id from bot logs when you send /start)
+INSERT INTO audit_log (admin_user_id, action, target_type, details, created_at)
+VALUES (YOUR_USER_ID, 'add_admin', 'user', '{"role": "super_admin"}', NOW());
+```
+
+**Option 2: Temporarily Change Hardcoded Admin**
+Edit `bot/handlers/command_handlers.py` line 34:
+```python
+heorhi_user_id = YOUR_USER_ID  # Replace with your Telegram user ID
+```
+
+## 📱 Using the Bot
+
+### For Quest Creators
+
+1. **Start conversation**: Find your bot in Telegram and send `/start`
+2. **Create your first quest**: Use `/create_event` and follow the wizard
+3. **Add stages**: Use `/add_stage <event_id>` to add challenges
+4. **Publish**: Use `/publish_event <event_id>` when ready
+5. **Create session**: Use `/create_session` to start a playable instance
+
+### For Players (Group Chat)
+
+1. **Add bot to group**: Make it admin for full functionality
+2. **Start quest**: Admin sends `/session_start` or use voting
+3. **Answer questions**: Send text answers directly to the chat
+4. **Get hints**: Type "hint" or use `/hint` command
+5. **Check progress**: Use `/session_status` to see team state
 
 ## 📁 Project Structure
 
 ```
 VilniusQuests/
-├── bot/                    # Bot-related code (if applicable)
-├── main.py                 # Main application entry point
-├── requirements.txt        # Production dependencies
-├── requirements-dev.txt    # Development dependencies
-├── env.example            # Environment variables template
-├── .env                   # Your local environment variables (not tracked in git)
-├── .gitignore            # Git ignore patterns
-└── README.md             # This file
+├── bot/                          # Main bot package
+│   ├── telegram_bot.py          # Bot application and handler registration
+│   ├── handlers/                # Message and command handlers
+│   │   ├── command_handlers.py  # /start, /help, /create_event, etc.
+│   │   ├── message_handlers.py  # Text, photo, document processing
+│   │   ├── import_export_commands.py # Quest import/export
+│   │   └── callbacks/           # Modular callback handlers (83 handlers)
+│   │       ├── __init__.py      # Central dispatcher
+│   │       ├── navigation_callbacks.py    # Help, back, bug reports
+│   │       ├── voting_callbacks.py        # Quest voting system
+│   │       ├── import_export_callbacks.py # Quest import/export UI
+│   │       ├── analytics_callbacks.py     # Analytics & leaderboards
+│   │       ├── session_callbacks.py       # Session lifecycle
+│   │       ├── event_callbacks.py         # Event CRUD operations
+│   │       └── stage_callbacks.py         # Stage management
+│   ├── database/                # Database layer
+│   │   ├── models.py            # SQLAlchemy models (10 tables)
+│   │   └── db_manager.py        # Database operations (80+ methods)
+│   └── services/                # Business logic services
+│       └── player_service.py    # Player management utilities
+├── run_bot.py                   # Bot entry point
+├── docker-compose.yml           # Docker orchestration
+├── Dockerfile                   # Bot container configuration
+├── requirements.txt             # Python dependencies
+├── requirements-dev.txt         # Development dependencies
+├── env.example                  # Environment variables template
+├── init-db.sql                  # Database initialization script
+├── logs/                        # Application logs
+├── uploads/                     # Uploaded stage images
+└── temp/                        # Temporary files (imports, etc.)
+```
+
+## 🐳 Docker Commands
+
+### Start Services
+```bash
+# Start all services in background
+docker-compose up -d
+
+# Start and view logs
+docker-compose up
+
+# Start specific service
+docker-compose up -d bot
+```
+
+### Stop Services
+```bash
+# Stop all services
+docker-compose down
+
+# Stop and remove volumes (⚠️ deletes data)
+docker-compose down -v
+```
+
+### View Logs
+```bash
+# All services
+docker-compose logs -f
+
+# Specific service
+docker-compose logs -f bot
+docker-compose logs -f postgres
+
+# Last 100 lines
+docker-compose logs --tail=100 bot
+```
+
+### Restart Services
+```bash
+# Restart after code changes
+docker-compose restart bot
+
+# Rebuild after dependency changes
+docker-compose up -d --build
+```
+
+### Database Access
+```bash
+# Connect to PostgreSQL
+docker-compose exec postgres psql -U vilniusquests_user -d vilniusquests
+
+# Backup database
+docker-compose exec postgres pg_dump -U vilniusquests_user vilniusquests > backup.sql
+
+# Restore database
+cat backup.sql | docker-compose exec -T postgres psql -U vilniusquests_user -d vilniusquests
+```
+
+### Debugging
+```bash
+# Enter bot container
+docker-compose exec bot bash
+
+# Enter database container
+docker-compose exec postgres bash
+
+# Check container status
+docker-compose ps
+
+# View resource usage
+docker stats
 ```
 
 ## ⚙️ Configuration
 
-The application uses environment variables for configuration. Key variables include:
+### Environment Variables
 
-- `APP_NAME`: Application name (default: VilniusQuests)
-- `APP_VERSION`: Application version (default: 1.0.0)
-- `APP_DEBUG`: Debug mode (default: False)
-- `APP_PORT`: Application port (default: 8000)
-- `DATABASE_URL`: Database connection string
-- `SECRET_KEY`: Secret key for encryption
-- `API_KEY`: API key for external services
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `BOT_TOKEN` | ✅ Yes | - | Telegram bot token from @BotFather |
+| `DB_PASSWORD` | ✅ Yes | - | PostgreSQL password |
+| `DATABASE_URL` | No | Auto-generated | Full database connection string |
+| `APP_DEBUG` | No | `false` | Enable debug mode |
+| `LOG_LEVEL` | No | `INFO` | Logging level (DEBUG/INFO/WARNING/ERROR) |
+| `APP_NAME` | No | `VilniusQuests` | Application name |
+| `APP_VERSION` | No | `1.0.0` | Version number |
 
-See `env.example` for a complete list of configuration options.
+### Docker Compose Services
+
+- **postgres**: PostgreSQL 15 database with persistent storage
+- **bot**: Python Telegram bot application
+- **redis**: Redis cache (optional, for future features)
+
+### Volumes
+
+- `postgres_data`: Database files
+- `redis_data`: Redis persistence
+- `uploads_data`: User-uploaded images
+- `temp_data`: Temporary files
+- `./logs`: Application logs (mounted from host)
 
 ## 🛠️ Development
 
-### Install Development Dependencies
+### Local Development (Without Docker)
+
+1. **Create virtual environment**:
+   ```bash
+   python -m venv venv
+
+   # Windows
+   venv\Scripts\activate
+
+   # macOS/Linux
+   source venv/bin/activate
+   ```
+
+2. **Install dependencies**:
+   ```bash
+   pip install -r requirements.txt
+   pip install -r requirements-dev.txt
+   ```
+
+3. **Set up local PostgreSQL** or use SQLite:
+   ```env
+   # SQLite for development
+   DATABASE_URL=sqlite:///./vilniusquests.db
+
+   # Or local PostgreSQL
+   DATABASE_URL=postgresql://user:password@localhost:5432/vilniusquests
+   ```
+
+4. **Run the bot**:
+   ```bash
+   python run_bot.py
+   ```
+
+### Code Quality Tools
 
 ```bash
-pip install -r requirements-dev.txt
-```
-
-### Code Formatting and Linting
-
-```bash
-# Format code with black
-black .
+# Format code
+black bot/ run_bot.py
 
 # Sort imports
-isort .
+isort bot/ run_bot.py
 
-# Lint with flake8
-flake8 .
+# Lint
+flake8 bot/ run_bot.py
 
-# Type checking with mypy
-mypy .
+# Type checking
+mypy bot/ run_bot.py
+
+# Run all checks
+black . && isort . && flake8 . && mypy .
 ```
 
-### Testing
+### Running Tests
 
 ```bash
-# Run tests
+# Run all tests
 pytest
 
-# Run tests with coverage
-pytest --cov=.
+# Run with coverage
+pytest --cov=bot --cov-report=html
+
+# Run specific test file
+pytest tests/test_db_manager.py
+
+# Run with verbose output
+pytest -v
 ```
 
-### Pre-commit Hooks
+## 📊 Database Schema
 
-Set up pre-commit hooks to automatically format and lint code:
+### Core Tables
+
+- **events**: Quest definitions (title, description, mode)
+- **event_versions**: Immutable published snapshots
+- **stages**: Individual quest challenges
+- **sessions**: Active quest instances per group
+- **teams**: Player groups within sessions
+- **attempts**: Player answer submissions
+- **scores**: Point tracking with types (base/bonus/penalty)
+- **hint_usage**: Hint request history
+- **votes**: Player participation votes
+- **audit_log**: Admin action tracking
+
+## 🎮 Quest Creation Guide
+
+### Event Creation (4 Steps)
+1. **Title**: Quest name (e.g., "Vilnius Old Town Adventure")
+2. **Description**: Overview of the quest
+3. **Mode**: auto (text answers) / manual (admin review) / mixed
+4. **Confirmation**: Review and create
+
+### Stage Creation (8 Steps)
+1. **Title**: Stage name (e.g., "Cathedral Square")
+2. **Narrative & Question**: Story text and the challenge
+3. **Task Type**: auto/manual/mixed
+4. **Correct Answers**: Accepted answers (one per line)
+5. **Points**: Base score (0-1000)
+6. **Hints** (Optional): Semicolon-separated hints
+7. **Timer** (Optional): Time limit in minutes
+8. **Image** (Optional): Upload stage photo
+
+### Publishing
+1. Run `/publish_event <event_id>`
+2. System validates (minimum 1 stage, all have answers)
+3. Creates immutable version snapshot
+4. Ready for session creation
+
+## 🔒 Security Considerations
+
+### Production Deployment
+
+1. **Change default passwords**:
+   ```env
+   DB_PASSWORD=use_strong_random_password_here
+   SECRET_KEY=generate_secure_random_key
+   JWT_SECRET=another_secure_random_key
+   ```
+
+2. **Disable debug mode**:
+   ```env
+   APP_DEBUG=false
+   LOG_LEVEL=WARNING
+   ```
+
+3. **Secure `.env` file**:
+   ```bash
+   chmod 600 .env
+   # Never commit .env to git (already in .gitignore)
+   ```
+
+4. **Use secrets management** for cloud deployment:
+   - AWS Secrets Manager
+   - Docker Swarm secrets
+   - Kubernetes secrets
+
+5. **Enable firewall rules**:
+   ```bash
+   # Only expose necessary ports
+   # PostgreSQL: only from bot container
+   # Bot: no external ports needed
+   ```
+
+## 📝 Available Commands
+
+### Admin Commands (Private Chat)
+- `/start` - Show admin menu
+- `/help` - Display all commands
+- `/create_event` - Create new quest
+- `/list_events` - View your quests
+- `/add_stage <event_id>` - Add quest stage
+- `/edit_stage <event_id> <stage_id>` - Edit stage
+- `/list_stages <event_id>` - View all stages
+- `/delete_stage <event_id> <stage_id>` - Remove stage
+- `/duplicate_stage <event_id> <stage_id>` - Clone stage
+- `/publish_event <event_id>` - Publish quest
+- `/create_session` - Create playable instance
+- `/export_quest <event_id>` - Export to JSON
+- `/import_quest` - Import quest from JSON
+- `/admin` - Admin dashboard
+- `/analytics` - View statistics
+
+### Session Commands (Group Chat)
+- `/session_start` - Start quest (admin only)
+- `/session_status` - Check team progress
+- `/session_end` - End quest (admin only)
+- `/join` - Join/create team
+- `/hint` - Request hint
+- `/leaderboard` - View rankings
+
+### Player Commands (Group Chat)
+- `/start` - Join quest and get instructions
+- `/help` - Show player help
+- Just send answers as text messages!
+
+## 🆘 Troubleshooting
+
+### Bot Not Starting
 
 ```bash
-pre-commit install
+# Check logs
+docker-compose logs bot
+
+# Common issues:
+# 1. Missing BOT_TOKEN in .env
+# 2. Database not ready (wait for health check)
+# 3. Port 5432 already in use (change in docker-compose.yml)
 ```
 
-## 📝 Environment Variables
+### Database Connection Errors
 
-### Required Variables
+```bash
+# Check PostgreSQL is running
+docker-compose ps postgres
 
-- `SECRET_KEY`: A secure secret key for your application
-- `DATABASE_URL`: Database connection string
+# Check database health
+docker-compose exec postgres pg_isready -U vilniusquests_user
 
-### Optional Variables
-
-- `APP_DEBUG`: Set to `True` for development
-- `LOG_LEVEL`: Logging level (DEBUG, INFO, WARNING, ERROR)
-- `API_KEY`: External API key if needed
-
-## 🗃️ Database
-
-The application is configured to work with various databases:
-
-- **SQLite** (default for development): `sqlite:///./vilniusquests.db`
-- **PostgreSQL**: `postgresql://user:password@localhost:5432/dbname`
-- **MySQL**: `mysql://user:password@localhost:3306/dbname`
-
-Update the `DATABASE_URL` in your `.env` file accordingly.
-
-## 🚀 Deployment
-
-### Production Setup
-
-1. Set `APP_DEBUG=False` in your `.env` file
-2. Use a production-ready database (PostgreSQL recommended)
-3. Set secure values for `SECRET_KEY` and other sensitive variables
-4. Configure proper logging levels
-
-### Docker (Optional)
-
-Create a `Dockerfile` for containerized deployment:
-
-```dockerfile
-FROM python:3.11-slim
-
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install -r requirements.txt
-
-COPY . .
-CMD ["python", "main.py"]
+# Restart database
+docker-compose restart postgres
 ```
 
-## 📚 Dependencies
+### Bot Not Responding
 
-### Core Dependencies
+1. Check bot is running: `docker-compose ps`
+2. Verify token is correct in `.env`
+3. Check Telegram API status: https://status.telegram.org/
+4. Restart bot: `docker-compose restart bot`
 
-- `python-dotenv`: Environment variable management
-- `requests`: HTTP library for API calls
-- `fastapi`: Modern web framework (optional)
-- `sqlalchemy`: Database ORM
-- `pydantic`: Data validation
+### Image Upload Fails
 
-### Development Dependencies
+1. Check uploads directory exists and is writable
+2. Verify file size < 20MB (Telegram limit)
+3. Check bot container has disk space: `docker exec vilniusquests-bot df -h`
 
-- `pytest`: Testing framework
-- `black`: Code formatter
-- `flake8`: Linting
-- `mypy`: Type checking
+### Performance Issues
+
+```bash
+# Check resource usage
+docker stats
+
+# Increase container limits in docker-compose.yml:
+services:
+  bot:
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+```
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## 🤝 Contributing
 
@@ -192,27 +498,22 @@ CMD ["python", "main.py"]
 4. Push to the branch (`git push origin feature/amazing-feature`)
 5. Open a Pull Request
 
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🆘 Troubleshooting
-
-### Common Issues
-
-1. **Module not found errors**: Make sure your virtual environment is activated and dependencies are installed
-2. **Permission errors**: Check file permissions and ensure you're running with appropriate privileges
-3. **Database connection errors**: Verify your `DATABASE_URL` in the `.env` file
-
-### Getting Help
-
-- Check the logs in `app.log` for detailed error information
-- Ensure all required environment variables are set
-- Verify Python version compatibility (3.8+)
-
 ## 📞 Support
 
-For questions or issues, please:
-1. Check existing issues in the repository
-2. Create a new issue with detailed information
-3. Include relevant logs and environment details
+- **Issues**: Report bugs via GitHub Issues
+- **Questions**: Check existing issues or create new discussion
+- **Documentation**: See additional docs in repository
+
+## 🎉 Acknowledgments
+
+Built with:
+- [python-telegram-bot](https://python-telegram-bot.org/) - Telegram Bot API wrapper
+- [SQLAlchemy](https://www.sqlalchemy.org/) - Database ORM
+- [PostgreSQL](https://www.postgresql.org/) - Database
+- [Docker](https://www.docker.com/) - Containerization
+
+---
+
+**Ready to create amazing city quests!** 🗺️✨
+
+Start with `docker-compose up -d` and send `/start` to your bot in Telegram!
