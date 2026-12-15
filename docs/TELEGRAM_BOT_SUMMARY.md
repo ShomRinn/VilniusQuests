@@ -40,7 +40,7 @@ py run_bot.py
 
 ### 2. Test in Telegram
 - **Bot**: @Vilnius_QuestsBot
-- **Token**: 7691208605:AAGOxoAdVqD1QJ6PdmcCUoQovvUUf0VowAY
+- **Token**: set BOT_TOKEN in your .env (from @BotFather)
 - **Commands**: /start, /help, /create_event
 
 ## 🎯 Implemented Features

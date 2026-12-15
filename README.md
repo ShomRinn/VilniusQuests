@@ -149,6 +149,7 @@ VilniusQuests/
 ├── requirements-dev.txt         # Development dependencies
 ├── env.example                  # Environment variables template
 ├── init-db.sql                  # Database initialization script
+├── docs/                        # Design notes, feature checklist, testing plan
 ├── logs/                        # Application logs
 ├── uploads/                     # Uploaded stage images
 └── temp/                        # Temporary files (imports, etc.)
